@@ -11,9 +11,10 @@ const scored: Record<string, string> = {
 };
 const tasks = bench.oracle.map((e) => ({ id: e.task, instruction: e.instruction.split(' Answer with')[0], check: scored[e.task] }));
 const steps = [
-  { n: '01', title: 'A task in words', body: 'Each episode is a scene and an instruction, drawn from a seed.' },
-  { n: '02', title: 'The model gets MCP', body: 'It drives the robot with the same tools that run it in the real world.' },
-  { n: '03', title: 'The simulation scores it', body: 'From ground truth, never from what the model says it did.' },
+  { n: '01', title: 'A task', body: 'A scene and an instruction, drawn from a seed.' },
+  { n: '02', title: 'It sees', body: '`look` returns camera photos. `locate` turns a depth pixel into metres.' },
+  { n: '03', title: 'It acts', body: 'Tool calls over MCP: `walk_to`, `turn`, `pick`, `place`. The clock runs while it thinks.' },
+  { n: '04', title: 'The simulation scores it', body: 'From ground truth, never from the model’s report.' },
 ];
 ---
 
@@ -22,8 +23,8 @@ const steps = [
     <header class="mast">
       <h2 class="name" data-reveal>KineBench</h2>
       <p class="q" data-reveal style="--d: 1">
-        A novel kinematics benchmark for evaluating the performance of frontier foundation models and specialized robotics models in
-        physical AI applications.
+        How well frontier models like Claude, Gemini and GPT generalize to robotics. None were trained for it. They see through the
+        TK1's cameras and act through its tools.
       </p>
     </header>
 
@@ -33,7 +34,7 @@ const steps = [
           <li data-reveal style={`--d: ${i}`}>
             <span class="mono n">{s.n}</span>
             <h3>{s.title}</h3>
-            <p>{s.body}</p>
+            <p>{s.body.split('`').map((part, k) => (k % 2 ? <code class="tool">{part}</code> : part))}</p>
           </li>
         ))
       }
@@ -97,7 +98,7 @@ const steps = [
 
   .steps {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     border-top: 1px solid var(--line);
   }
 
@@ -115,6 +116,12 @@ const steps = [
     font-weight: 500;
     font-size: clamp(20px, 1.8vw, 26px);
     letter-spacing: -0.03em;
+  }
+
+  .steps .tool {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    color: var(--ink-2);
   }
 
   .steps p {

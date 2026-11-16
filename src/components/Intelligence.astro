@@ -5,7 +5,7 @@ import { session } from '../data/site';
 <section class="intel solid section" id="intelligence">
   <div class="wrap grid">
     <div class="side">
-      <h2 class="h2" data-reveal>Any model can drive it.</h2>
+      <h2 class="h2" data-reveal>Frontier models see through its cameras and act through its tools.</h2>
     </div>
 
     <div class="console" data-console data-reveal style="--d: 1">
@@ -20,7 +20,7 @@ import { session } from '../data/site';
             <li class={`row ${line.kind}`} data-row={i} data-ms={line.kind === 'call' ? line.ms : 0}>
               {line.kind === 'user' && (
                 <p class="user">
-                  <span class="who">you</span>
+                  <span class="who">task</span>
                   <span class="text">{line.text}</span>
                 </p>
               )}

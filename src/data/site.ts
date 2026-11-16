@@ -1,5 +1,5 @@
 // Every number on the site comes from the robot repository at the commit in public/tk1/tk1.json:
-// docs/plan.md, docs/tkbench.md, spec/, tools/walk_eval.py and mcp_server/server.py.
+// docs/plan.md, docs/kinebench.md, spec/, tools/walk_eval.py and mcp_server/server.py.
 
 export const specs = [
   { value: '1.04', unit: 'm', label: 'Height' },
