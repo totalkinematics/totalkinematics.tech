@@ -25,6 +25,8 @@ for (const a of $$<HTMLAnchorElement>('a[href^="#"]')) {
     e.preventDefault();
     if (lenis) lenis.scrollTo(target, { duration: 1.6 });
     else target.scrollIntoView();
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
   });
 }
 
@@ -85,7 +87,7 @@ if (marks.length) {
       '--draw': 0,
       ease: 'none',
       stagger: 0.15,
-      scrollTrigger: { trigger: '[data-close] .mark', start: 'top 95%', end: 'bottom 30%', scrub: 0.8 },
+      scrollTrigger: { trigger: '[data-close] .mark', start: 'top 95%', end: 'max', scrub: 0.8 },
     },
   );
 }
@@ -139,7 +141,7 @@ function setupDeck() {
     index = (next + cards.length) % cards.length;
     cards.forEach((c, i) => c.setAttribute('aria-hidden', String(i !== index)));
     ticks.forEach((t, i) => {
-      t.setAttribute('aria-selected', String(i === index));
+      t.setAttribute('aria-current', String(i === index));
       t.classList.toggle('done', i < index);
     });
     window.clearTimeout(timer);
@@ -159,8 +161,7 @@ setupDeck();
 
 function webglAvailable() {
   try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    return !!document.createElement('canvas').getContext('webgl2');
   } catch {
     return false;
   }
@@ -172,17 +173,23 @@ async function setupStage() {
     root.classList.add('no-webgl');
     return;
   }
-  const { Stage } = await import('./stage');
-  const stage: Stage = new Stage(canvas);
-  const drag = $('[data-drag]');
-  if (drag) stage.enableDrag(drag);
-
   const pct = $('[data-loader-pct]');
   const fill = $('[data-loader-fill]');
-  await stage.load('/tk1', (share) => {
-    if (pct) pct.textContent = `${Math.round(share * 100)}%`;
-    if (fill) fill.style.transform = `scaleX(${share})`;
-  });
+  let stage: Stage;
+  try {
+    const { Stage } = await import('./stage');
+    stage = new Stage(canvas);
+    await stage.load('/tk1', (share) => {
+      if (pct) pct.textContent = `${Math.round(share * 100)}%`;
+      if (fill) fill.style.transform = `scaleX(${share})`;
+    });
+  } catch (error) {
+    console.error(error);
+    root.classList.add('no-webgl');
+    return;
+  }
+  const drag = $('[data-drag]');
+  if (drag) stage.enableDrag(drag);
   root.classList.add('stage-ready');
 
   const visible = new Set<Element>();

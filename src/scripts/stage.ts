@@ -158,7 +158,7 @@ export class Stage {
   private running = false;
   private visible = true;
   private shot: Shot = { ...SHOTS.hero };
-  private view: Shot = { ...SHOTS.hero };
+  private view: Shot = { ...SHOTS.hero, target: [...SHOTS.hero.target] };
   private pointer = new THREE.Vector2();
   private pointerDamped = new THREE.Vector2();
   private drag = { active: false, x: 0, azimuth: 0, held: 0 };
@@ -333,8 +333,8 @@ export class Stage {
   }
 
   private resize() {
-    this.width = window.innerWidth;
-    this.height = window.innerHeight;
+    this.width = this.canvas.clientWidth || window.innerWidth;
+    this.height = this.canvas.clientHeight || window.innerHeight;
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     this.applyShift();
@@ -372,22 +372,22 @@ export class Stage {
     const goal = this.shot;
     const v = this.view;
     const k = 2.4;
-    v.target = [
-      damp(v.target[0], goal.target[0], k, dt),
-      damp(v.target[1], goal.target[1] - (narrow ? 0.16 : 0), k, dt),
-      damp(v.target[2], goal.target[2], k, dt),
-    ];
-    v.distance = damp(v.distance, goal.distance * (narrow ? 1.35 : 1), k, dt);
-    v.azimuth = damp(v.azimuth, goal.azimuth, k, dt);
-    v.elevation = damp(v.elevation, goal.elevation, k, dt);
-    v.fov = damp(v.fov, goal.fov, k, dt);
-    v.shift = damp(v.shift, goal.shift, k, dt);
+    const settle = this.reducedMotion ? 1e6 : k;
+    v.target[0] = damp(v.target[0], goal.target[0], settle, dt);
+    v.target[1] = damp(v.target[1], goal.target[1] - (narrow ? 0.16 : 0), settle, dt);
+    v.target[2] = damp(v.target[2], goal.target[2], settle, dt);
+    v.distance = damp(v.distance, goal.distance * (narrow ? 1.35 : 1), settle, dt);
+    v.azimuth = damp(v.azimuth, goal.azimuth, settle, dt);
+    v.elevation = damp(v.elevation, goal.elevation, settle, dt);
+    v.fov = damp(v.fov, goal.fov, settle, dt);
+    v.shift = damp(v.shift, goal.shift, settle, dt);
     if (!this.drag.active) this.drag.azimuth = damp(this.drag.azimuth, 0, 0.6, dt);
     this.pointerDamped.x = damp(this.pointerDamped.x, this.pointer.x, 3, dt);
     this.pointerDamped.y = damp(this.pointerDamped.y, this.pointer.y, 3, dt);
 
-    const azimuth = THREE.MathUtils.degToRad(v.azimuth + this.drag.azimuth + this.pointerDamped.x * 4);
-    const elevation = THREE.MathUtils.degToRad(v.elevation - this.pointerDamped.y * 2.5);
+    const sway = this.reducedMotion ? 0 : 1;
+    const azimuth = THREE.MathUtils.degToRad(v.azimuth + (this.drag.azimuth + this.pointerDamped.x * 4) * sway);
+    const elevation = THREE.MathUtils.degToRad(v.elevation - this.pointerDamped.y * 2.5 * sway);
     const [tx, ty, tz] = v.target;
     this.camera.position.set(
       tx + v.distance * Math.cos(elevation) * Math.cos(azimuth),

@@ -40,7 +40,7 @@ const steps = [
     </ol>
 
     <figure class="deck" data-deck data-reveal>
-      <div class="cards">
+      <div class="cards" aria-live="polite">
         {
           tasks.map((t, i) => (
             <div class="card" data-card={i} aria-hidden={i === 0 ? 'false' : 'true'}>
@@ -54,10 +54,10 @@ const steps = [
           ))
         }
       </div>
-      <div class="ticks" role="tablist" aria-label="Tasks">
+      <div class="ticks" aria-label="Tasks">
         {
           tasks.map((t, i) => (
-            <button role="tab" aria-label={t.id} aria-selected={i === 0 ? 'true' : 'false'} data-tick={i}>
+            <button aria-label={`Show ${t.id}`} aria-current={i === 0 ? 'true' : 'false'} data-tick={i}>
               <span />
             </button>
           ))
@@ -215,7 +215,7 @@ const steps = [
     transform: scaleX(1);
   }
 
-  .ticks button[aria-selected='true'] span::after {
+  .ticks button[aria-current='true'] span::after {
     animation: fill var(--dwell, 4.2s) linear forwards;
   }
 

@@ -105,8 +105,13 @@
     transform: scaleX(0);
   }
 
-  :global(.stage-ready) .loader {
+  :global(.stage-ready) .loader,
+  :global(.no-webgl) .loader {
     opacity: 0;
+  }
+
+  :global(.no-webgl) .drag {
+    display: none;
   }
 
   .scroll {
