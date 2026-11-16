@@ -157,6 +157,8 @@ export class Stage {
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.05, 50);
   private robot = new THREE.Group();
   private links = new Map<string, Link>();
+  private plotted: THREE.BufferGeometry[] = [];
+  private plot = 0;
   private order: Link[] = [];
   private floor!: THREE.ShaderMaterial;
   private walk!: Walk;
@@ -243,6 +245,7 @@ export class Stage {
       lines.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buffer, m.lines[0], m.lines[1]), 3));
       return { faces, lines };
     });
+    this.plotted = shared.map((m) => m.lines);
     for (const link of manifest.links) {
       const node = new THREE.Group();
       node.name = link.name;
@@ -370,7 +373,19 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
+  private drawPlot(dt: number) {
+    if (this.plot >= 1) return;
+    this.plot = this.reducedMotion ? 1 : Math.min(this.plot + dt / 2.8, 1);
+    const eased = 1 - Math.pow(1 - this.plot, 3);
+    for (const geometry of this.plotted) {
+      const total = geometry.getAttribute('position').count;
+      const shown = this.plot >= 1 ? total : Math.floor((total * eased) / 2) * 2;
+      geometry.setDrawRange(0, shown);
+    }
+  }
+
   private tick(dt: number) {
+    this.drawPlot(dt);
     const speed = this.reducedMotion ? 0 : 1;
     this.time += dt * speed;
     if (this.walk) {

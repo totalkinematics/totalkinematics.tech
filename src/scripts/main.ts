@@ -119,7 +119,7 @@ if (marks.length) {
       '--draw': 0,
       ease: 'none',
       stagger: 0.15,
-      scrollTrigger: { trigger: '[data-close]', start: 'top 85%', end: 'center 55%', scrub: 0.6 },
+      scrollTrigger: { trigger: '[data-close] .mark', start: 'top 95%', end: 'bottom 30%', scrub: 0.8 },
     },
   );
 }
