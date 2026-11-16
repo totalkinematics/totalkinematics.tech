@@ -1,0 +1,150 @@
+---
+import parts from '../data/parts.json';
+
+const drawn = parts.filter((p) => p.drawing);
+---
+
+<section class="parts solid" id="parts" data-parts>
+  <div class="pin" data-parts-pin>
+    <div class="wrap top">
+      <h2 class="h2" data-reveal><span class="tnum">{drawn.length}</span> custom parts</h2>
+      <p class="mono count tnum" aria-hidden="true"><span data-parts-index>01</span> / {drawn.length}</p>
+    </div>
+    <div class="track" data-parts-track>
+      {
+        drawn.map((p) => (
+          <figure class="sheet" style={`--ar: ${p.drawing!.width / p.drawing!.height}`}>
+            <div class="art" style={`--src: url(${p.drawing!.src})`} role="img" aria-label={`${p.id} ${p.name}, drawing`} />
+            <figcaption class="mono">
+              <span class="id">{p.id}</span>
+              <span class="nm">{p.name}</span>
+            </figcaption>
+          </figure>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  .parts {
+    border-top: 1px solid var(--line);
+    position: relative;
+  }
+
+  .pin {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: clamp(40px, 6vh, 72px);
+    padding-block: 96px 64px;
+    overflow: hidden;
+  }
+
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 24px;
+  }
+
+  .count {
+    color: var(--ink-3);
+  }
+
+  .track {
+    display: flex;
+    gap: 16px;
+    padding-inline: var(--gutter);
+    width: max-content;
+    will-change: transform;
+  }
+
+  .sheet {
+    position: relative;
+    flex: none;
+    height: clamp(240px, 34vh, 340px);
+    width: calc(clamp(240px, 34vh, 340px) * var(--ar) * 0.62 + 48px);
+    min-width: 300px;
+    max-width: 760px;
+    border: 1px solid var(--line);
+    background:
+      linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 25%,
+      linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 12.5% 100%;
+    background-color: var(--bg);
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.4s;
+  }
+
+  .sheet::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--bg);
+    opacity: 0.86;
+  }
+
+  .art {
+    position: relative;
+    flex: 1;
+    margin: 24px 24px 0;
+    background: var(--ink-2);
+    -webkit-mask: var(--src) center / contain no-repeat;
+    mask: var(--src) center / contain no-repeat;
+    transition: background 0.4s;
+  }
+
+  .sheet:hover {
+    border-color: var(--line-2);
+  }
+
+  .sheet:hover .art {
+    background: var(--ink);
+  }
+
+  figcaption {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 14px;
+    padding: 14px 16px;
+    margin-top: 16px;
+    border-top: 1px solid var(--line);
+    text-transform: none;
+    letter-spacing: 0.01em;
+    font-size: 10.5px;
+  }
+
+  .id {
+    color: var(--signal);
+  }
+
+  .nm {
+    color: var(--ink);
+  }
+
+  @media (max-width: 900px) {
+    .pin {
+      min-height: 0;
+    }
+
+    .track {
+      width: auto;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+    }
+
+    .sheet {
+      scroll-snap-align: start;
+      height: 300px;
+      width: 300px;
+    }
+
+    .count {
+      display: none;
+    }
+  }
+</style>

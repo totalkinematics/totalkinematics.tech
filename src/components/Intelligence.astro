@@ -1,0 +1,261 @@
+---
+import { session, tools } from '../data/site';
+---
+
+<section class="intel solid section" id="intelligence">
+  <div class="wrap grid">
+    <div class="side">
+      <h2 class="h2" data-reveal>Any model can drive it.</h2>
+      <ul class="tools mono" data-reveal style="--d: 2">
+        {tools.map((t) => <li>{t.name}</li>)}
+      </ul>
+    </div>
+
+    <div class="console" data-console data-reveal style="--d: 1">
+      <header class="bar mono">
+        <span class="lights"><i></i><i></i><i></i></span>
+        <span>tk1 · mcp</span>
+        <span class="clock tnum" data-console-clock>t+00.0 s</span>
+      </header>
+      <ol class="log mono">
+        {
+          session.map((line, i) => (
+            <li class={`row ${line.kind}`} data-row={i} data-ms={line.kind === 'call' ? line.ms : 0}>
+              {line.kind === 'user' && (
+                <p class="user">
+                  <span class="who">you</span>
+                  <span class="text">{line.text}</span>
+                </p>
+              )}
+              {line.kind === 'think' && <p class="think">{line.text}</p>}
+              {line.kind === 'call' && (
+                <>
+                  <p class="call">
+                    <span class="fn">{line.tool}</span>
+                    <span class="args">({line.args})</span>
+                    <span class="spin" aria-hidden="true" />
+                  </p>
+                  <p class="res">{line.result}</p>
+                </>
+              )}
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </div>
+</section>
+
+<style>
+  .intel {
+    border-top: 1px solid var(--line);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: var(--gutter);
+    align-items: start;
+  }
+
+  .side {
+    position: sticky;
+    top: 120px;
+  }
+
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 56px;
+    max-width: 360px;
+    text-transform: none;
+    letter-spacing: 0.01em;
+  }
+
+  .tools li {
+    padding: 5px 9px;
+    border: 1px solid var(--line);
+    color: var(--ink-3);
+    border-radius: 2px;
+    transition:
+      color 0.3s,
+      border-color 0.3s;
+  }
+
+  .tools li.hit {
+    color: var(--signal);
+    border-color: rgb(255 91 46 / 0.4);
+  }
+
+  .console {
+    border: 1px solid var(--line);
+    background: var(--bg-2);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 40px 120px -40px rgb(0 0 0 / 0.8);
+  }
+
+  .bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    height: 40px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: 10px;
+  }
+
+  .clock {
+    justify-self: end;
+    color: var(--ink-2);
+  }
+
+  .lights {
+    display: flex;
+    gap: 6px;
+  }
+
+  .lights i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--ink-4);
+    opacity: 0.6;
+  }
+
+  .log {
+    padding: 22px 22px 26px;
+    min-height: 560px;
+    text-transform: none;
+    letter-spacing: 0.01em;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .row {
+    padding: 5px 0;
+  }
+
+  :global(.js) .row {
+    display: none;
+  }
+
+  :global(.js) .row.shown {
+    display: block;
+    animation: appear 0.45s var(--ease);
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  p.user {
+    display: flex;
+    gap: 14px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    border: 1px solid var(--line);
+    background: var(--bg-3);
+    border-radius: 4px;
+    font-family: var(--sans);
+    font-size: 15px;
+    color: var(--ink);
+  }
+
+  .who {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-3);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding-top: 3px;
+  }
+
+  p.think {
+    color: var(--ink-3);
+    font-style: italic;
+    padding-left: 14px;
+    border-left: 1px solid var(--line-2);
+    margin: 4px 0;
+  }
+
+  p.call {
+    color: var(--ink);
+    display: flex;
+    gap: 2px;
+    align-items: center;
+  }
+
+  .fn {
+    color: var(--signal);
+  }
+
+  .args {
+    color: var(--ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .spin {
+    width: 10px;
+    height: 10px;
+    margin-left: 10px;
+    border: 1px solid var(--ink-3);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    display: none;
+  }
+
+  .row.pending .spin {
+    display: inline-block;
+  }
+
+  .res {
+    color: var(--ink-3);
+    padding-left: 14px;
+    position: relative;
+  }
+
+  .res::before {
+    content: '↳';
+    position: absolute;
+    left: 0;
+    color: var(--ink-4);
+  }
+
+  :global(.js) .row.pending .res {
+    visibility: hidden;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (max-width: 900px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+
+    .side {
+      position: static;
+    }
+
+    .log {
+      min-height: 0;
+      padding: 16px;
+    }
+
+    .args {
+      white-space: normal;
+    }
+  }
+</style>

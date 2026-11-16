@@ -1,0 +1,55 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Nav from '../components/Nav.astro';
+import Hero from '../components/Hero.astro';
+import Robot from '../components/Robot.astro';
+import Intelligence from '../components/Intelligence.astro';
+import Parts from '../components/Parts.astro';
+import KineBench from '../components/KineBench.astro';
+import Research from '../components/Research.astro';
+import Footer from '../components/Footer.astro';
+---
+
+<Layout>
+  <canvas class="stage" data-stage-canvas aria-hidden="true"></canvas>
+  <Nav />
+  <main>
+    <Hero />
+    <Robot />
+    <Intelligence />
+    <Parts />
+    <KineBench />
+    <Research />
+  </main>
+  <Footer />
+</Layout>
+
+<script>
+  import '../scripts/main';
+</script>
+
+<style>
+  .stage {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 0;
+  }
+
+  .stage {
+    opacity: 0;
+    transition: opacity 1.6s var(--ease);
+  }
+
+  :global(.stage-ready) .stage {
+    opacity: 1;
+  }
+
+  main,
+  :global(footer),
+  :global(.close) {
+    position: relative;
+    z-index: 1;
+  }
+</style>

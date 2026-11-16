@@ -1,0 +1,514 @@
+[
+ {
+  "id": "L01",
+  "name": "Hip yaw bracket",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": null,
+  "size": "104 x 116 x 140",
+  "mass": 162,
+  "notes": "Bolts to the hip yaw output from below. Carries the hip roll housing on its rear ring. Blind 4 H7 hole, 4 deep, in the top face is the hip yaw zero-pin hole.",
+  "drawing": {
+   "src": "/drawings/L01.webp",
+   "width": 1765,
+   "height": 517
+  }
+ },
+ {
+  "id": "L02",
+  "name": "Hip yoke",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": null,
+  "size": "102 x 78 x 60",
+  "mass": 145,
+  "notes": "Bearing bore 19 H7, slip fit, bearing floats axially.",
+  "drawing": {
+   "src": "/drawings/L02.webp",
+   "width": 1913,
+   "height": 517
+  }
+ },
+ {
+  "id": "L05",
+  "name": "Output adapter, RS03",
+  "qty": 4,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": null,
+  "size": "42 x 2 x 42",
+  "mass": 9,
+  "notes": "Hip pitch output to L02 drive arm.",
+  "drawing": {
+   "src": "/drawings/L05.webp",
+   "width": 1046,
+   "height": 517
+  }
+ },
+ {
+  "id": "L03",
+  "name": "Thigh drive plate",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "Laser cut",
+  "thickness": 4,
+  "size": "116 x 4 x 336",
+  "mass": 230,
+  "notes": "Both RS03 housings bolt to this plate. It is their heat sink.",
+  "drawing": {
+   "src": "/drawings/L03.webp",
+   "width": 481,
+   "height": 517
+  }
+ },
+ {
+  "id": "L04",
+  "name": "Thigh idler plate",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "Laser cut",
+  "thickness": 4,
+  "size": "68 x 4 x 260",
+  "mass": 107,
+  "notes": "Two M6 tapped holes are the idler axles of hip pitch and knee.",
+  "drawing": {
+   "src": "/drawings/L04.webp",
+   "width": 430,
+   "height": 517
+  }
+ },
+ {
+  "id": "L06",
+  "name": "Shin drive plate",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": 4,
+  "size": "60 x 4 x 278",
+  "mass": 131,
+  "notes": "",
+  "drawing": {
+   "src": "/drawings/L06.webp",
+   "width": 395,
+   "height": 517
+  }
+ },
+ {
+  "id": "L07",
+  "name": "Shin idler plate",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": 4,
+  "size": "60 x 4 x 278",
+  "mass": 127,
+  "notes": "Two bearing bores 19 H7, slip fit.",
+  "drawing": {
+   "src": "/drawings/L07.webp",
+   "width": 395,
+   "height": 517
+  }
+ },
+ {
+  "id": "L12",
+  "name": "Output adapter, RS06",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": null,
+  "size": "36 x 4 x 36",
+  "mass": 8,
+  "notes": "Ankle pitch output to L06.",
+  "drawing": {
+   "src": "/drawings/L12.webp",
+   "width": 1089,
+   "height": 517
+  }
+ },
+ {
+  "id": "L08",
+  "name": "Ankle block, drive side",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "Laser cut",
+  "thickness": 4,
+  "size": "158 x 4 x 94",
+  "mass": 80,
+  "notes": "Ankle pitch housing bolts to this plate.",
+  "drawing": {
+   "src": "/drawings/L08.webp",
+   "width": 1130,
+   "height": 517
+  }
+ },
+ {
+  "id": "L09",
+  "name": "Ankle block, idler side",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "Laser cut",
+  "thickness": 4,
+  "size": "158 x 4 x 94",
+  "mass": 88,
+  "notes": "M6 tapped hole is the ankle pitch idler axle.",
+  "drawing": {
+   "src": "/drawings/L09.webp",
+   "width": 1130,
+   "height": 517
+  }
+ },
+ {
+  "id": "L10",
+  "name": "Ankle block, front plate",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": 6.35,
+  "size": "6 x 60 x 60",
+  "mass": 43,
+  "notes": "Ankle roll housing bolts to this plate. Four M3 x 9 deep tapped holes in the side edges.",
+  "drawing": {
+   "src": "/drawings/L10.webp",
+   "width": 1441,
+   "height": 517
+  }
+ },
+ {
+  "id": "L11",
+  "name": "Ankle block, rear plate",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": 6.35,
+  "size": "6 x 60 x 60",
+  "mass": 61,
+  "notes": "M6 tapped hole is the ankle roll idler axle. Four M3 x 9 deep tapped holes in the side edges.",
+  "drawing": {
+   "src": "/drawings/L11.webp",
+   "width": 1441,
+   "height": 517
+  }
+ },
+ {
+  "id": "L14",
+  "name": "Foot",
+  "qty": 2,
+  "material": "5052-H32",
+  "process": "Laser cut and bent",
+  "thickness": 3.175,
+  "size": "169 x 80 x 82",
+  "mass": 138,
+  "notes": "0.125 in sheet, two 90 degree bends up, SendCutSend's standard 0.125 in radius. Ream the bearing bore to 19 H7 after bending.",
+  "drawing": {
+   "src": "/drawings/L14.webp",
+   "width": 1766,
+   "height": 517
+  }
+ },
+ {
+  "id": "L15",
+  "name": "Sole",
+  "qty": 2,
+  "material": "neoprene rubber",
+  "process": "Cut from stock",
+  "thickness": 3,
+  "size": "169 x 80 x 3",
+  "mass": 51,
+  "notes": "3 mm sheet, 60A to 70A, bonded with contact cement.",
+  "drawing": {
+   "src": "/drawings/L15.webp",
+   "width": 1778,
+   "height": 517
+  }
+ },
+ {
+  "id": "L13",
+  "name": "Output adapter, RS00",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": null,
+  "size": "8 x 33 x 33",
+  "mass": 16,
+  "notes": "Ankle roll output to the front tab of L14.",
+  "drawing": {
+   "src": "/drawings/L13.webp",
+   "width": 1599,
+   "height": 517
+  }
+ },
+ {
+  "id": "P02",
+  "name": "Pelvis plate",
+  "qty": 1,
+  "material": "6061-T6",
+  "process": "Laser cut",
+  "thickness": 4,
+  "size": "104 x 250 x 4",
+  "mass": 213,
+  "notes": "Both hip yaw housings bolt to this plate from below. Four M4 and two M3 tapped through holes. Two 18 mm holes pass the leg harnesses. Two 4 H7 holes are the hip yaw zero-pin holes.",
+  "drawing": {
+   "src": "/drawings/P02.webp",
+   "width": 2020,
+   "height": 248
+  }
+ },
+ {
+  "id": "T01",
+  "name": "Torso side pan",
+  "qty": 2,
+  "material": "5052-H32",
+  "process": "Laser cut and bent",
+  "thickness": 2.032,
+  "size": "104 x 22 x 344",
+  "mass": 211,
+  "notes": "0.080 in (2 mm) sheet. Four bends, all 90 degrees inward: two foot tabs, the top flange, the rear flange. Five M3 clearance holes in the rear flange take the back panel on screws and nuts. Shoulder housing bolts through this sheet and the T03 doubler.",
+  "drawing": {
+   "src": "/drawings/T01.webp",
+   "width": 561,
+   "height": 517
+  }
+ },
+ {
+  "id": "T03",
+  "name": "Shoulder doubler ring",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "Laser cut",
+  "thickness": 4.8,
+  "size": "90 x 5 x 90",
+  "mass": 62,
+  "notes": "Sits between the shoulder housing and T01 and spreads its heat.",
+  "drawing": {
+   "src": "/drawings/T03.webp",
+   "width": 1039,
+   "height": 517
+  }
+ },
+ {
+  "id": "T02",
+  "name": "Torso top plate",
+  "qty": 1,
+  "material": "5052-H32",
+  "process": "Laser cut",
+  "thickness": 2.032,
+  "size": "104 x 250 x 2",
+  "mass": 92,
+  "notes": "0.080 in (2 mm) sheet, flat. The neck pan servo hangs under the centre hole on four M2 screws. The slot ahead of it passes the head harness. The two 8.4 mm holes take the harness eye bolts.",
+  "drawing": {
+   "src": "/drawings/T02.webp",
+   "width": 2020,
+   "height": 248
+  }
+ },
+ {
+  "id": "P04",
+  "name": "Battery tray",
+  "qty": 1,
+  "material": "5052-H32",
+  "process": "Laser cut and bent",
+  "thickness": 2.032,
+  "size": "96 x 246 x 22",
+  "mass": 126,
+  "notes": "0.080 in (2 mm) sheet, two 90 degree bends up at the ends. Nine slots take three hook-and-loop straps around both packs.",
+  "drawing": {
+   "src": "/drawings/P04.webp",
+   "width": 2020,
+   "height": 275
+  }
+ },
+ {
+  "id": "T04",
+  "name": "Power tray",
+  "qty": 1,
+  "material": "5052-H32",
+  "process": "Laser cut and bent",
+  "thickness": 2.032,
+  "size": "96 x 246 x 22",
+  "mass": 124,
+  "notes": "0.080 in (2 mm) sheet, two 90 degree bends up at the ends. M3 clearance holes match the RobStride power board (80 x 100) and CAN hub (43 x 57). The bleeder module straps through the two long slots.",
+  "drawing": {
+   "src": "/drawings/T04.webp",
+   "width": 2020,
+   "height": 275
+  }
+ },
+ {
+  "id": "T05",
+  "name": "Compute tray",
+  "qty": 1,
+  "material": "5052-H32",
+  "process": "Laser cut and bent",
+  "thickness": 2.032,
+  "size": "96 x 246 x 22",
+  "mass": 128,
+  "notes": "0.080 in (2 mm) sheet, two 90 degree bends up at the ends. Slots take two straps over the mini PC and one over the USB hub.",
+  "drawing": {
+   "src": "/drawings/T05.webp",
+   "width": 2020,
+   "height": 275
+  }
+ },
+ {
+  "id": "T06",
+  "name": "Back panel",
+  "qty": 1,
+  "material": "5052-H32",
+  "process": "Laser cut",
+  "thickness": 1,
+  "size": "1 x 250 x 335",
+  "mass": 142,
+  "notes": "0.040 in (1 mm) sheet, flat. It is the shear web that stops the chassis racking sideways. Openings, left to right from behind: RC antenna grommet 7 mm, XT90-S power key 30 x 15 mm, emergency stop 22 mm.",
+  "drawing": {
+   "src": "/drawings/T06.webp",
+   "width": 1202,
+   "height": 517
+  }
+ },
+ {
+  "id": "A01",
+  "name": "Shoulder bracket",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": null,
+  "size": "50 x 89 x 84",
+  "mass": 82,
+  "notes": "Fit this to the shoulder pitch output before the roll housing goes in. The roll housing covers the screws. Flat head screws only on this joint. A countersink on a 24 mm bolt circle leaves no room for dowels.",
+  "drawing": {
+   "src": "/drawings/A01.webp",
+   "width": 1833,
+   "height": 517
+  }
+ },
+ {
+  "id": "A10",
+  "name": "Output adapter, RS02",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": null,
+  "size": "36 x 4 x 36",
+  "mass": 11,
+  "notes": "Shoulder pitch output to A01, through T01 and T03.",
+  "drawing": {
+   "src": "/drawings/A10.webp",
+   "width": 1119,
+   "height": 517
+  }
+ },
+ {
+  "id": "A02",
+  "name": "Upper-arm hanger",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": null,
+  "size": "55 x 50 x 70",
+  "mass": 70,
+  "notes": "Fit the arm yaw actuator to the shelf before bolting this to the roll output.",
+  "drawing": {
+   "src": "/drawings/A02.webp",
+   "width": 1684,
+   "height": 517
+  }
+ },
+ {
+  "id": "A03",
+  "name": "Upper-arm bracket",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": null,
+  "size": "62 x 52 x 119",
+  "mass": 104,
+  "notes": "Three 4.1 mm blind holes, 3.2 deep, take the fixed drive pins of the arm yaw output. The 34 mm boss keeps the bracket off the stationary rim of the actuator face.",
+  "drawing": {
+   "src": "/drawings/A03.webp",
+   "width": 1255,
+   "height": 517
+  }
+ },
+ {
+  "id": "A05",
+  "name": "Forearm",
+  "qty": 2,
+  "material": "5052-H32",
+  "process": "Laser cut and bent",
+  "thickness": 3.175,
+  "size": "50 x 62 x 145",
+  "mass": 63,
+  "notes": "0.125 in sheet, one 90 degree bend. Fit the wrist roll actuator to the shelf with four flat head screws from above.",
+  "drawing": {
+   "src": "/drawings/A05.webp",
+   "width": 1197,
+   "height": 517
+  }
+ },
+ {
+  "id": "A11",
+  "name": "Output adapter, RS00",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": null,
+  "size": "33 x 7 x 33",
+  "mass": 15,
+  "notes": "Elbow output to A05.",
+  "drawing": {
+   "src": "/drawings/A11.webp",
+   "width": 1218,
+   "height": 517
+  }
+ },
+ {
+  "id": "A07",
+  "name": "Gripper adapter",
+  "qty": 2,
+  "material": "6061-T6",
+  "process": "CNC machined",
+  "thickness": null,
+  "size": "35 x 35 x 10",
+  "mass": 21,
+  "notes": "Wrist roll output to the SO-101 gripper body. Gripper side: four M3 tapped holes 6 deep on a 9.9 mm square, the STS3215 horn pattern, 15 degrees off the M4 holes. Actuator side: three 4.1 mm blind holes, 3.2 deep, for the fixed drive pins.",
+  "drawing": {
+   "src": "/drawings/A07.webp",
+   "width": 2020,
+   "height": 517
+  }
+ },
+ {
+  "id": "H01",
+  "name": "Neck cradle",
+  "qty": 1,
+  "material": "PA12 MJF",
+  "process": "MJF printed",
+  "thickness": null,
+  "size": "50 x 35 x 46",
+  "mass": 15,
+  "notes": "Bolt it to the pan horn with four M3 screws before the tilt servo goes in. The servo covers the screw wells.",
+  "drawing": {
+   "src": "/drawings/H01.webp",
+   "width": 1731,
+   "height": 517
+  }
+ },
+ {
+  "id": "H02",
+  "name": "Head shell",
+  "qty": 1,
+  "material": "PA12 MJF",
+  "process": "MJF printed",
+  "thickness": null,
+  "size": "103 x 112 x 82",
+  "mass": 74,
+  "notes": "The two inner plates bolt to the tilt servo horns, four M3 each. Upper rib: RealSense D435i on two M3 screws, 45 mm apart. Lower rib: stereo camera board on four M2 screws in 12 mm slots, so any lens spacing from 40 to 70 mm fits. Measure the board before ordering and check its holes land in the slots.",
+  "drawing": {
+   "src": "/drawings/H02.webp",
+   "width": 2020,
+   "height": 480
+  }
+ }
+]

@@ -1,0 +1,256 @@
+{
+ "oracle": [
+  {
+   "task": "pick-named",
+   "seed": 0,
+   "instruction": "Pick up the yellow block and hold it.",
+   "success": true,
+   "detail": "holding the yellow block",
+   "robotSeconds": 13.4,
+   "calls": [
+    {
+     "tool": "stand",
+     "t": 2.7,
+     "reply": "Done: standing"
+    },
+    {
+     "tool": "pick",
+     "t": 13.4,
+     "reply": "Done: holding it in the left hand"
+    },
+    {
+     "tool": "finish",
+     "t": 13.4,
+     "reply": "finished"
+    }
+   ]
+  },
+  {
+   "task": "place-on-pad",
+   "seed": 0,
+   "instruction": "Put the green bottle on the blue square pad, standing up.",
+   "success": true,
+   "detail": "the green bottle stands on the pad",
+   "robotSeconds": 20.1,
+   "calls": [
+    {
+     "tool": "stand",
+     "t": 2.7,
+     "reply": "Done: standing"
+    },
+    {
+     "tool": "pick",
+     "t": 13.4,
+     "reply": "Done: holding it in the right hand"
+    },
+    {
+     "tool": "place",
+     "t": 20.1,
+     "reply": "Done: released it from the right hand"
+    },
+    {
+     "tool": "finish",
+     "t": 20.1,
+     "reply": "finished"
+    }
+   ]
+  },
+  {
+   "task": "count",
+   "seed": 0,
+   "instruction": "How many purple objects are on the table in front of you? Answer with finish, giving just the number.",
+   "success": true,
+   "detail": "answered 2",
+   "robotSeconds": 0,
+   "calls": [
+    {
+     "tool": "finish",
+     "t": 0,
+     "reply": "finished"
+    }
+   ]
+  },
+  {
+   "task": "nearest-hand",
+   "seed": 0,
+   "instruction": "Pick up whichever object on the table is nearest your right hand, and hold it.",
+   "success": true,
+   "detail": "holding the blue block",
+   "robotSeconds": 13.4,
+   "calls": [
+    {
+     "tool": "stand",
+     "t": 2.7,
+     "reply": "Done: standing"
+    },
+    {
+     "tool": "pick",
+     "t": 13.4,
+     "reply": "Done: holding it in the right hand"
+    },
+    {
+     "tool": "finish",
+     "t": 13.4,
+     "reply": "finished"
+    }
+   ]
+  },
+  {
+   "task": "sort-two",
+   "seed": 0,
+   "instruction": "Put each block on the pad of its own colour: the yellow block on the yellow pad and the purple block on the purple pad.",
+   "success": true,
+   "detail": "on their pads: yellow block, purple block",
+   "robotSeconds": 37.6,
+   "calls": [
+    {
+     "tool": "stand",
+     "t": 2.7,
+     "reply": "Done: standing"
+    },
+    {
+     "tool": "pick",
+     "t": 13.4,
+     "reply": "Done: holding it in the left hand"
+    },
+    {
+     "tool": "place",
+     "t": 20.1,
+     "reply": "Done: released it from the left hand"
+    },
+    {
+     "tool": "pick",
+     "t": 31.2,
+     "reply": "Done: holding it in the right hand"
+    },
+    {
+     "tool": "place",
+     "t": 37.6,
+     "reply": "Done: released it from the right hand"
+    },
+    {
+     "tool": "finish",
+     "t": 37.6,
+     "reply": "finished"
+    }
+   ]
+  },
+  {
+   "task": "walk-to-ball",
+   "seed": 0,
+   "instruction": "Walk over to the orange ball and stop within half a metre of it.",
+   "success": true,
+   "detail": "stopped 0.36 m from the ball's centre",
+   "robotSeconds": 7.1,
+   "calls": [
+    {
+     "tool": "stand",
+     "t": 2.7,
+     "reply": "Done: standing"
+    },
+    {
+     "tool": "walk_to",
+     "t": 7.1,
+     "reply": "Done: walked 1.12 m by dead reckoning"
+    },
+    {
+     "tool": "finish",
+     "t": 7.1,
+     "reply": "finished"
+    }
+   ]
+  }
+ ],
+ "null": [
+  {
+   "task": "pick-named",
+   "seed": 0,
+   "instruction": "Pick up the yellow block and hold it.",
+   "success": false,
+   "detail": "the yellow block is not held up",
+   "robotSeconds": 0,
+   "calls": [
+    {
+     "tool": "finish",
+     "t": 0,
+     "reply": "finished"
+    }
+   ]
+  },
+  {
+   "task": "place-on-pad",
+   "seed": 0,
+   "instruction": "Put the green bottle on the blue square pad, standing up.",
+   "success": false,
+   "detail": "the green bottle is not standing on the pad",
+   "robotSeconds": 0,
+   "calls": [
+    {
+     "tool": "finish",
+     "t": 0,
+     "reply": "finished"
+    }
+   ]
+  },
+  {
+   "task": "count",
+   "seed": 0,
+   "instruction": "How many purple objects are on the table in front of you? Answer with finish, giving just the number.",
+   "success": false,
+   "detail": "answered '', the count is 2",
+   "robotSeconds": 0,
+   "calls": [
+    {
+     "tool": "finish",
+     "t": 0,
+     "reply": "finished"
+    }
+   ]
+  },
+  {
+   "task": "nearest-hand",
+   "seed": 0,
+   "instruction": "Pick up whichever object on the table is nearest your right hand, and hold it.",
+   "success": false,
+   "detail": "the blue block is not held up",
+   "robotSeconds": 0,
+   "calls": [
+    {
+     "tool": "finish",
+     "t": 0,
+     "reply": "finished"
+    }
+   ]
+  },
+  {
+   "task": "sort-two",
+   "seed": 0,
+   "instruction": "Put each block on the pad of its own colour: the yellow block on the yellow pad and the purple block on the purple pad.",
+   "success": false,
+   "detail": "on their pads: none",
+   "robotSeconds": 0,
+   "calls": [
+    {
+     "tool": "finish",
+     "t": 0,
+     "reply": "finished"
+    }
+   ]
+  },
+  {
+   "task": "walk-to-ball",
+   "seed": 0,
+   "instruction": "Walk over to the orange ball and stop within half a metre of it.",
+   "success": false,
+   "detail": "1.52 m from the ball's centre",
+   "robotSeconds": 0,
+   "calls": [
+    {
+     "tool": "finish",
+     "t": 0,
+     "reply": "finished"
+    }
+   ]
+  }
+ ]
+}

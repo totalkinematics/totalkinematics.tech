@@ -1,0 +1,96 @@
+---
+import Lockup from './Lockup.astro';
+
+const links = [
+  { href: '#tk1', label: 'TK1' },
+  { href: '#intelligence', label: 'Intelligence' },
+  { href: '#kinebench', label: 'KineBench' },
+  { href: '#research', label: 'Research' },
+];
+---
+
+<header class="nav" data-nav>
+  <div class="bar wrap">
+    <a href="#top" class="brand" aria-label="Total Kinematics, back to top">
+      <Lockup class="lockup" stroke={22} />
+    </a>
+    <nav aria-label="Sections">
+      <ul>
+        {
+          links.map((l) => (
+            <li>
+              <a href={l.href} data-nav-link>
+                {l.label}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .nav {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 40;
+    pointer-events: none;
+    transition: transform 0.6s var(--ease);
+  }
+
+  .nav::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -40px;
+    background: linear-gradient(to bottom, rgb(11 11 12 / 0.9), rgb(11 11 12 / 0));
+    opacity: 0;
+    transition: opacity 0.5s var(--ease);
+  }
+
+  :global(.scrolled) .nav::before {
+    opacity: 1;
+  }
+
+  .bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 72px;
+    gap: 24px;
+  }
+
+  .brand,
+  nav {
+    pointer-events: auto;
+  }
+
+  .brand :global(.lockup) {
+    height: 26px;
+    width: auto;
+    color: var(--ink);
+  }
+
+  ul {
+    display: flex;
+    gap: clamp(18px, 2.6vw, 40px);
+  }
+
+  nav a {
+    font-size: 13px;
+    color: var(--ink-3);
+    transition: color 0.3s;
+  }
+
+  nav a:hover,
+  nav a.active {
+    color: var(--ink);
+  }
+
+  @media (max-width: 960px) {
+    nav {
+      display: none;
+    }
+  }
+</style>

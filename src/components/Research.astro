@@ -1,0 +1,91 @@
+---
+import { research } from '../data/site';
+---
+
+<section class="research solid section" id="research">
+  <div class="wrap">
+    <h2 class="h2 title" data-reveal>In progress</h2>
+    <ol class="list">
+      {
+        research.map((r, i) => (
+          <li data-reveal style={`--d: ${i}`}>
+            <span class="mono n tnum">{String(i + 1).padStart(2, '0')}</span>
+            <h3>{r.title}</h3>
+            <p>{r.body}</p>
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+</section>
+
+<style>
+  .research {
+    border-top: 1px solid var(--line);
+  }
+
+  .title {
+    margin-bottom: clamp(56px, 8vw, 104px);
+  }
+
+  .list {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+  }
+
+  li {
+    padding: 22px 24px 8px 0;
+    min-height: 260px;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--line);
+    padding-left: 24px;
+  }
+
+  li:first-child {
+    padding-left: 0;
+  }
+
+  li:last-child {
+    border-right: 0;
+  }
+
+  .n {
+    color: var(--signal);
+    font-size: 10px;
+  }
+
+  h3 {
+    margin-top: clamp(64px, 8vw, 120px);
+    font-weight: 500;
+    font-size: clamp(22px, 2vw, 28px);
+    letter-spacing: -0.025em;
+  }
+
+  p {
+    margin-top: 10px;
+    color: var(--ink-3);
+    font-size: 14px;
+    max-width: 26ch;
+    text-wrap: pretty;
+  }
+
+  @media (max-width: 900px) {
+    .list {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    li,
+    li:first-child {
+      min-height: 200px;
+      padding: 18px 14px 18px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    li:nth-child(even) {
+      border-right: 0;
+      padding-left: 14px;
+    }
+  }
+</style>

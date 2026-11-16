@@ -1,0 +1,28 @@
+---
+import { MARK, MARK_VIEWBOX, WORDMARK, WORDMARK_TRANSFORM, LOCKUP_VIEWBOX } from '../data/brand';
+
+interface Props {
+  variant?: 'lockup' | 'mark';
+  class?: string;
+  stroke?: number;
+}
+
+const { variant = 'lockup', class: className, stroke = 20 } = Astro.props;
+---
+
+{
+  variant === 'mark' ? (
+    <svg class={className} viewBox={MARK_VIEWBOX} aria-hidden="true">
+      {MARK.map((d) => (
+        <path d={d} fill="none" stroke="currentColor" stroke-width={stroke} stroke-linecap="round" stroke-linejoin="round" pathLength="1" />
+      ))}
+    </svg>
+  ) : (
+    <svg class={className} viewBox={LOCKUP_VIEWBOX} role="img" aria-label="Total Kinematics">
+      {MARK.map((d) => (
+        <path d={d} fill="none" stroke="currentColor" stroke-width={stroke * 1.5} stroke-linecap="round" stroke-linejoin="round" />
+      ))}
+      <path transform={WORDMARK_TRANSFORM} d={WORDMARK} fill="currentColor" />
+    </svg>
+  )
+}

@@ -1,0 +1,87 @@
+---
+import Lockup from './Lockup.astro';
+
+const year = new Date().getFullYear();
+---
+
+<section class="close solid" data-close>
+  <div class="wrap inner">
+    <Lockup variant="mark" class="mark" stroke={14} />
+    <p class="motto serif">Totally tubular.</p>
+  </div>
+</section>
+
+<footer class="foot solid">
+  <div class="wrap row mono">
+    <Lockup class="lockup" stroke={22} />
+    <span class="by">built by <a href="https://tarushv.com" rel="author">tarushv</a></span>
+    <span class="yr tnum">© {year}</span>
+  </div>
+</footer>
+
+<style>
+  .close {
+    border-top: 1px solid var(--line);
+    padding-block: clamp(140px, 20vw, 280px);
+  }
+
+  .inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 44px;
+  }
+
+  .inner :global(.mark) {
+    width: clamp(96px, 11vw, 160px);
+    height: auto;
+    color: var(--ink);
+    overflow: visible;
+  }
+
+  :global(.js) .inner :global(.mark path) {
+    stroke-dasharray: 1;
+    stroke-dashoffset: var(--draw, 1);
+  }
+
+  .motto {
+    font-style: italic;
+    font-size: clamp(36px, 4.4vw, 64px);
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+
+  .foot {
+    border-top: 1px solid var(--line);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    height: 72px;
+    padding-bottom: env(safe-area-inset-bottom);
+    text-transform: none;
+    letter-spacing: 0.02em;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .row :global(.lockup) {
+    height: 20px;
+    width: auto;
+    color: var(--ink);
+    margin-right: auto;
+  }
+
+  .by a {
+    color: var(--ink);
+    border-bottom: 1px solid var(--signal);
+    padding-bottom: 1px;
+    transition: color 0.3s;
+  }
+
+  .by a:hover {
+    color: var(--signal);
+  }
+</style>
