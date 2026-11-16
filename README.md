@@ -21,7 +21,6 @@ Each generator reads a checkout of the robot repository and writes into this one
 | Output | Command |
 |---|---|
 | `public/tk1/` (CAD geometry, walking loop) | `cd <robot> && <robot>/.venv/bin/python <site>/scripts/export_robot.py --out <site>/public/tk1` |
-| `public/drawings/`, `src/data/parts.json` | `npm run drawings -- <robot>` |
 | `src/data/kinebench.json` | `python -m tkbench run --agent oracle --seeds 1` and `--agent null`, then `node scripts/kinebench.mjs <oracle.jsonl> <null.jsonl>` |
 
 The exporter checks that the CAD link frames match MuJoCo's bodies to within 1 mm and that the walking loop closes. Each actuator model is exported once and placed by matrix.

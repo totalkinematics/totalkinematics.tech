@@ -1,97 +1,69 @@
 ---
 import bench from '../data/kinebench.json';
 
-const SPAN = 40;
-const rules = ['The model gets MCP.', 'Robot time runs while it thinks.', 'Scored on simulation ground truth.'];
-const agents = [
-  { id: 'oracle', episodes: bench.oracle },
-  { id: 'null', episodes: bench.null },
-] as const;
-const pct = (t: number) => `${((t / SPAN) * 100).toFixed(2)}%`;
-const segments = (calls: { tool: string; t: number }[]) => {
-  let start = 0;
-  return calls.map((c) => {
-    const s = { tool: c.tool, start, end: c.t };
-    start = c.t;
-    return s;
-  });
+const scored: Record<string, string> = {
+  'pick-named': 'Is the yellow block held up?',
+  'place-on-pad': 'Is the green bottle standing on the pad?',
+  count: 'Is the answer 2?',
+  'nearest-hand': 'Is the object nearest the right hand held?',
+  'sort-two': 'Is each block on the pad of its own colour?',
+  'walk-to-ball': 'Did it stop within half a metre of the ball?',
 };
+const tasks = bench.oracle.map((e) => ({ id: e.task, instruction: e.instruction.split(' Answer with')[0], check: scored[e.task] }));
+const steps = [
+  { n: '01', title: 'A task in words', body: 'Each episode is a scene and an instruction, drawn from a seed.' },
+  { n: '02', title: 'The model gets MCP', body: 'It drives the robot with the same tools that run it in the real world.' },
+  { n: '03', title: 'The simulation scores it', body: 'From ground truth, never from what the model says it did.' },
+];
 ---
 
 <section class="bench solid section" id="kinebench">
   <div class="wrap">
     <header class="mast">
-      <h2 class="name" data-reveal>KineBench<sup class="mono">v0</sup></h2>
-      <p class="q" data-reveal style="--d: 1">A novel kinematics benchmark for evaluating the performance of frontier foundation models and specialized robotics models in physical AI applications.</p>
+      <h2 class="name" data-reveal>KineBench</h2>
+      <p class="q" data-reveal style="--d: 1">
+        A novel kinematics benchmark for evaluating the performance of frontier foundation models and specialized robotics models in
+        physical AI applications.
+      </p>
     </header>
 
-    <figure class="rig" data-bench data-reveal style="--d: 1">
-      <div class="top mono">
-        <div class="switch" role="tablist" aria-label="Agent">
-          {
-            agents.map((a, i) => (
-              <button role="tab" aria-selected={i === 0 ? 'true' : 'false'} data-agent={a.id}>
-                {a.id}
-                <span class="tnum">
-                  {a.episodes.filter((e) => e.success).length}/{a.episodes.length}
-                </span>
-              </button>
-            ))
-          }
-        </div>
-        <span class="clock tnum" data-bench-clock>t 00.0 s</span>
-      </div>
-
-      <div class="lanes" data-lanes>
-        <span class="playhead" aria-hidden="true"></span>
-        {
-          agents.map((a, ai) => (
-            <div class="set" data-set={a.id} hidden={ai !== 0}>
-              {a.episodes.map((e) => (
-                <div class="lane" style={`--end: ${e.robotSeconds / SPAN}`} data-end={e.robotSeconds / SPAN}>
-                  <div class="task">
-                    <code class="mono id">{e.task}</code>
-                    <span class="ins">{e.instruction}</span>
-                  </div>
-                  <div class="track">
-                    <span class="base" />
-                    {segments(e.calls).map((s) =>
-                      s.end > s.start ? (
-                        <span class={`seg ${s.tool}`} style={`left: ${pct(s.start)}; width: ${pct(s.end - s.start)}`}>
-                          <span class="mono tl">{s.tool}</span>
-                        </span>
-                      ) : (
-                        <span class={`tick ${s.tool}`} style={`left: ${pct(s.end)}`} title={s.tool} />
-                      ),
-                    )}
-                    <span class="cover" />
-                  </div>
-                  <div class={`out ${e.success ? 'pass' : 'fail'}`}>
-                    <i />
-                    <span>{e.detail}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ))
-        }
-        <div class="axis mono tnum" aria-hidden="true">
-          {[0, 10, 20, 30, 40].map((t) => <span style={`left: ${pct(t)}`}>{t}</span>)}
-          <span class="unit">s robot time</span>
-        </div>
-      </div>
-    </figure>
-
-    <ol class="rules">
+    <ol class="steps">
       {
-        rules.map((r, i) => (
+        steps.map((s, i) => (
           <li data-reveal style={`--d: ${i}`}>
-            <span class="mono n tnum">{String(i + 1).padStart(2, '0')}</span>
-            {r}
+            <span class="mono n">{s.n}</span>
+            <h3>{s.title}</h3>
+            <p>{s.body}</p>
           </li>
         ))
       }
     </ol>
+
+    <figure class="deck" data-deck data-reveal>
+      <div class="cards">
+        {
+          tasks.map((t, i) => (
+            <div class="card" data-card={i} aria-hidden={i === 0 ? 'false' : 'true'}>
+              <code class="mono id">{t.id}</code>
+              <p class="ins">“{t.instruction}”</p>
+              <p class="check">
+                <span class="mono k">Scored</span>
+                {t.check}
+              </p>
+            </div>
+          ))
+        }
+      </div>
+      <div class="ticks" role="tablist" aria-label="Tasks">
+        {
+          tasks.map((t, i) => (
+            <button role="tab" aria-label={t.id} aria-selected={i === 0 ? 'true' : 'false'} data-tick={i}>
+              <span />
+            </button>
+          ))
+        }
+      </div>
+    </figure>
   </div>
 </section>
 
@@ -104,7 +76,7 @@ const segments = (calls: { tool: string; t: number }[]) => {
     display: flex;
     flex-direction: column;
     gap: 28px;
-    margin-bottom: clamp(48px, 6vw, 80px);
+    margin-bottom: clamp(64px, 8vw, 112px);
   }
 
   .name {
@@ -112,278 +84,25 @@ const segments = (calls: { tool: string; t: number }[]) => {
     font-weight: 400;
     font-size: clamp(64px, 9vw, 140px);
     line-height: 0.9;
-    letter-spacing: -0.025em;
-  }
-
-  .name sup {
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    color: var(--signal);
-    vertical-align: top;
-    margin-left: 0.6em;
-    position: relative;
-    top: 1.2em;
+    letter-spacing: -0.02em;
   }
 
   .q {
-    max-width: 36em;
-    font-size: clamp(17px, 1.4vw, 20px);
+    max-width: 34em;
+    font-size: clamp(18px, 1.5vw, 22px);
     line-height: 1.45;
     color: var(--ink-2);
     text-wrap: pretty;
   }
 
-  .rig {
-    border: 1px solid var(--line);
-    background: var(--bg-2);
-  }
-
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--line);
-    font-size: 10px;
-  }
-
-  .switch {
-    display: inline-flex;
-    border: 1px solid var(--line-2);
-    border-radius: 999px;
-    padding: 2px;
-  }
-
-  .switch button {
-    display: inline-flex;
-    gap: 10px;
-    padding: 6px 14px;
-    border-radius: 999px;
-    color: var(--ink-3);
-    font-family: var(--mono);
-    font-size: 10.5px;
-    letter-spacing: 0.04em;
-    transition:
-      background 0.3s,
-      color 0.3s;
-  }
-
-  .switch button span {
-    color: var(--ink-4);
-  }
-
-  .switch button[aria-selected='true'] {
-    background: var(--ink);
-    color: var(--bg);
-  }
-
-  .switch button[aria-selected='true'] span {
-    color: var(--ink-3);
-  }
-
-  .clock {
-    color: var(--ink-2);
-  }
-
-  .lanes {
-    --label: clamp(200px, 24vw, 340px);
-    --result: clamp(160px, 17vw, 240px);
-    position: relative;
-    padding: 8px 16px 40px;
-  }
-
-  .set[hidden] {
-    display: none;
-  }
-
-  .lane {
-    display: grid;
-    grid-template-columns: var(--label) minmax(0, 1fr) var(--result);
-    gap: 24px;
-    align-items: center;
-    padding: 16px 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .task {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .id {
-    font-size: 12px;
-    color: var(--ink);
-    text-transform: none;
-  }
-
-  .ins {
-    font-size: 12.5px;
-    line-height: 1.4;
-    color: var(--ink-3);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .track {
-    position: relative;
-    height: 34px;
-  }
-
-  .base {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 22px;
-    height: 1px;
-    background: var(--line);
-  }
-
-  .seg {
-    position: absolute;
-    top: 19px;
-    height: 7px;
-    border-left: 1px solid var(--bg-2);
-    background: var(--ink-4);
-  }
-
-  .seg.pick,
-  .seg.place,
-  .seg.walk_to {
-    background: var(--ink-2);
-  }
-
-  .seg.stand {
-    background: var(--ink-4);
-  }
-
-  .tl {
-    position: absolute;
-    left: 4px;
-    bottom: 11px;
-    font-size: 9.5px;
-    color: var(--ink-3);
-    text-transform: none;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-  }
-
-  .tick {
-    position: absolute;
-    top: 14px;
-    width: 1px;
-    height: 17px;
-    background: var(--ink);
-  }
-
-  .tick.finish::after {
-    content: '';
-    position: absolute;
-    left: -3px;
-    top: -4px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--ink);
-  }
-
-  .cover {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: calc(var(--p, 1) * 100%);
-    right: -2px;
-    background: var(--bg-2);
-  }
-
-  .out {
-    display: flex;
-    gap: 10px;
-    align-items: baseline;
-    font-size: 13px;
-    color: var(--ink-2);
-    opacity: 1;
-    transition: opacity 0.4s;
-  }
-
-  :global(.js) .lane:not(.done) .out {
-    opacity: 0;
-  }
-
-  .out i {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    position: relative;
-    top: -1px;
-  }
-
-  .pass i {
-    background: var(--ink);
-  }
-
-  .fail i {
-    border: 1px solid var(--signal);
-  }
-
-  .fail {
-    color: var(--ink-3);
-  }
-
-  .playhead {
-    position: absolute;
-    top: 0;
-    bottom: 28px;
-    left: calc(16px + var(--label) + 24px + (100% - 32px - var(--label) - var(--result) - 48px) * var(--p, 1));
-    width: 1px;
-    background: var(--signal);
-    z-index: 2;
-    pointer-events: none;
-    opacity: var(--ph, 0);
-    transition: opacity 0.4s;
-  }
-
-  .axis {
-    position: absolute;
-    left: calc(16px + var(--label) + 24px);
-    right: calc(16px + var(--result) + 24px);
-    bottom: 12px;
-    height: 14px;
-    font-size: 9.5px;
-    color: var(--ink-4);
-  }
-
-  .axis span {
-    position: absolute;
-    transform: translateX(-50%);
-  }
-
-  .axis .unit {
-    left: auto !important;
-    right: calc(-1 * (var(--result) + 24px));
-    transform: none;
-    text-transform: none;
-  }
-
-  .rules {
+  .steps {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin-top: clamp(40px, 5vw, 64px);
     border-top: 1px solid var(--line);
   }
 
-  .rules li {
-    display: flex;
-    gap: 16px;
-    align-items: baseline;
-    padding: 18px 24px 0 0;
-    font-size: 17px;
-    letter-spacing: -0.01em;
-    color: var(--ink-2);
+  .steps li {
+    padding: 22px 28px 0 0;
   }
 
   .n {
@@ -391,30 +110,133 @@ const segments = (calls: { tool: string; t: number }[]) => {
     font-size: 10px;
   }
 
+  .steps h3 {
+    margin-top: 28px;
+    font-weight: 500;
+    font-size: clamp(20px, 1.8vw, 26px);
+    letter-spacing: -0.03em;
+  }
+
+  .steps p {
+    margin-top: 8px;
+    color: var(--ink-3);
+    font-size: 15px;
+    max-width: 30ch;
+  }
+
+  .deck {
+    margin-top: clamp(72px, 9vw, 128px);
+    border: 1px solid var(--line);
+    background: var(--bg-2);
+    padding: clamp(28px, 4vw, 56px);
+  }
+
+  .cards {
+    display: grid;
+    min-height: clamp(220px, 22vw, 300px);
+  }
+
+  .card {
+    grid-area: 1 / 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 28px;
+    opacity: 0;
+    transform: translateY(10px);
+    transition:
+      opacity 0.7s var(--ease),
+      transform 0.9s var(--ease);
+    pointer-events: none;
+  }
+
+  .card[aria-hidden='false'] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .id {
+    color: var(--ink-3);
+    font-size: 12px;
+    text-transform: none;
+  }
+
+  .ins {
+    font-family: var(--serif);
+    font-size: clamp(30px, 3.6vw, 56px);
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+    max-width: 22em;
+    text-wrap: balance;
+  }
+
+  .check {
+    display: flex;
+    gap: 16px;
+    align-items: baseline;
+    color: var(--ink-2);
+    font-size: 16px;
+  }
+
+  .k {
+    color: var(--signal);
+    font-size: 10px;
+  }
+
+  .ticks {
+    display: flex;
+    gap: 6px;
+    margin-top: 36px;
+  }
+
+  .ticks button {
+    flex: 1;
+    padding: 10px 0;
+  }
+
+  .ticks span {
+    position: relative;
+    display: block;
+    height: 2px;
+    background: var(--line-2);
+    overflow: hidden;
+  }
+
+  .ticks span::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--ink);
+    transform-origin: left;
+    transform: scaleX(0);
+  }
+
+  .ticks button.done span::after {
+    transform: scaleX(1);
+  }
+
+  .ticks button[aria-selected='true'] span::after {
+    animation: fill var(--dwell, 4.2s) linear forwards;
+  }
+
+  @keyframes fill {
+    to {
+      transform: scaleX(1);
+    }
+  }
+
   @media (max-width: 900px) {
-    .lanes {
-      --label: 100%;
-      --result: 100%;
-      padding-bottom: 16px;
-    }
-
-    .lane {
-      grid-template-columns: 1fr;
-      gap: 10px;
-    }
-
-    .playhead,
-    .axis {
-      display: none;
-    }
-
-    .rules {
+    .steps {
       grid-template-columns: 1fr;
     }
 
-    .rules li {
-      padding: 14px 0;
+    .steps li {
+      padding: 20px 0 24px;
       border-bottom: 1px solid var(--line);
+    }
+
+    .steps h3 {
+      margin-top: 12px;
     }
   }
 </style>

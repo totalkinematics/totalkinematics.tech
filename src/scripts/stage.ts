@@ -11,12 +11,8 @@ interface Walk {
   fps: number;
   frames: number;
   speed: number;
-  gaitPeriod: number;
   links: string[];
-  joints: { name: string; code: string; actuator: string; peak: number; rated: number; stall: number }[];
   motion: Range;
-  jointData: Range;
-  stand: Range;
 }
 
 export type Group = 'leg' | 'arm' | 'head' | 'torso';
@@ -33,12 +29,6 @@ export interface Shot {
 export interface Callout {
   link: string;
   el: HTMLElement;
-}
-
-export interface Telemetry {
-  phase: number;
-  joints: Walk['joints'];
-  values: Float32Array;
 }
 
 const INK = new THREE.Color('#edebe5');
@@ -163,8 +153,6 @@ export class Stage {
   private floor!: THREE.ShaderMaterial;
   private walk!: Walk;
   private motion!: Float32Array;
-  private jointData!: Float32Array;
-  private telemetryValues!: Float32Array;
   private time = 0;
   private last = 0;
   private running = false;
@@ -175,14 +163,12 @@ export class Stage {
   private pointerDamped = new THREE.Vector2();
   private drag = { active: false, x: 0, azimuth: 0, held: 0 };
   private highlight: Group | null = null;
-  private focus: Set<string> | null = null;
   private callouts: Callout[] = [];
   private width = 1;
   private height = 1;
   private tmpA = new THREE.Quaternion();
   private tmpB = new THREE.Quaternion();
   private tmpV = new THREE.Vector3();
-  onTelemetry: ((t: Telemetry) => void) | null = null;
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -229,8 +215,6 @@ export class Stage {
     this.build(manifest, geometry);
     this.walk = walk;
     this.motion = new Float32Array(motion, walk.motion[0], walk.motion[1]);
-    this.jointData = new Float32Array(motion, walk.jointData[0], walk.jointData[1]);
-    this.telemetryValues = new Float32Array(walk.joints.length * 2);
     this.order = walk.links.map((name) => this.links.get(name)!);
     this.pose(0);
   }
@@ -311,12 +295,6 @@ export class Stage {
       this.tmpB.set(m[b + 3], m[b + 4], m[b + 5], m[b + 6]);
       node.quaternion.slerpQuaternions(this.tmpA, this.tmpB, t);
     }
-    const n = this.walk.joints.length * 2;
-    for (let j = 0; j < n; j++) {
-      const a = this.jointData[f0 * n + j];
-      const b = this.jointData[f1 * n + j];
-      this.telemetryValues[j] = a + (b - a) * t;
-    }
   }
 
   setShot(name: string) {
@@ -326,10 +304,6 @@ export class Stage {
 
   setHighlight(group: Group | null) {
     this.highlight = group;
-  }
-
-  setFocus(links: string[] | null) {
-    this.focus = links && links.length ? new Set(links) : null;
   }
 
   setCallouts(callouts: Callout[]) {
@@ -392,11 +366,6 @@ export class Stage {
       const frame = (this.time * this.walk.fps) % this.walk.frames;
       this.pose(frame);
       this.floor.uniforms.uOffset.value = (this.time * this.walk.speed) % 10;
-      this.onTelemetry?.({
-        phase: ((this.time % this.walk.gaitPeriod) / this.walk.gaitPeriod),
-        joints: this.walk.joints,
-        values: this.telemetryValues,
-      });
     }
 
     const narrow = this.width < 900;
@@ -429,10 +398,8 @@ export class Stage {
     this.camera.fov = v.fov;
     this.applyShift();
 
-    for (const [name, link] of this.links) {
-      const lit = this.focus
-        ? this.focus.has(name) ? 1 : -1
-        : this.highlight === null ? 0 : link.group === this.highlight ? 1 : -1;
+    for (const link of this.links.values()) {
+      const lit = this.highlight === null ? 0 : link.group === this.highlight ? 1 : -1;
       link.lit = damp(link.lit, lit, 5, dt);
       const on = Math.max(link.lit, 0);
       const off = Math.max(-link.lit, 0);

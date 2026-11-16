@@ -1,14 +1,11 @@
 ---
-import { session, tools } from '../data/site';
+import { session } from '../data/site';
 ---
 
 <section class="intel solid section" id="intelligence">
   <div class="wrap grid">
     <div class="side">
       <h2 class="h2" data-reveal>Any model can drive it.</h2>
-      <ul class="tools mono" data-reveal style="--d: 2">
-        {tools.map((t) => <li>{t.name}</li>)}
-      </ul>
     </div>
 
     <div class="console" data-console data-reveal style="--d: 1">
@@ -61,31 +58,6 @@ import { session, tools } from '../data/site';
   .side {
     position: sticky;
     top: 120px;
-  }
-
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 56px;
-    max-width: 360px;
-    text-transform: none;
-    letter-spacing: 0.01em;
-  }
-
-  .tools li {
-    padding: 5px 9px;
-    border: 1px solid var(--line);
-    color: var(--ink-3);
-    border-radius: 2px;
-    transition:
-      color 0.3s,
-      border-color 0.3s;
-  }
-
-  .tools li.hit {
-    color: var(--signal);
-    border-color: rgb(255 91 46 / 0.4);
   }
 
   .console {

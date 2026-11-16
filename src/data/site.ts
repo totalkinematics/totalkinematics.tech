@@ -5,8 +5,6 @@ export const specs = [
   { value: '1.04', unit: 'm', label: 'Height' },
   { value: '19.5', unit: 'kg', label: 'Mass' },
   { value: '22', unit: '', label: 'Actuators' },
-  { value: '250', unit: 'Hz', label: 'Control loop' },
-  { value: '222', unit: 'Wh', label: 'Battery' },
   { value: '0.5', unit: 'kg', label: 'Per hand' },
 ] as const;
 
@@ -17,7 +15,7 @@ export interface Chapter {
   group: Group;
   title: string;
   facts: { k: string; v: string }[];
-  callouts: { link: string; label: string; at: [number, number, number] }[];
+  callouts: { link: string; label: string }[];
 }
 
 export const chapters: Chapter[] = [
@@ -26,15 +24,13 @@ export const chapters: Chapter[] = [
     group: 'leg',
     title: 'Legs',
     facts: [
-      { k: 'Hip roll, hip pitch, knee', v: 'RS03 · 60 N·m peak' },
-      { k: 'Ankle pitch', v: 'RS06 · 36 N·m peak' },
-      { k: 'Ankle roll', v: 'RS00 · 14 N·m peak' },
-      { k: 'Hip yaw', v: 'RS02 · 17 N·m peak' },
+      { k: 'Joints', v: 'Six per leg' },
+      { k: 'Walking', v: 'Learned policy' },
     ],
     callouts: [
-      { link: 'left_thigh', label: 'LL3 · Hip pitch · RS03', at: [0, 0, 0] },
-      { link: 'left_shin', label: 'LL4 · Knee · RS03', at: [0, 0, 0] },
-      { link: 'left_ankle', label: 'LL5 · Ankle pitch · RS06', at: [0, 0, 0] },
+      { link: 'left_thigh', label: 'Hip' },
+      { link: 'left_shin', label: 'Knee' },
+      { link: 'left_ankle', label: 'Ankle' },
     ],
   },
   {
@@ -42,15 +38,13 @@ export const chapters: Chapter[] = [
     group: 'arm',
     title: 'Arms',
     facts: [
-      { k: 'Shoulder pitch, roll', v: 'RS02 · 17 N·m peak' },
-      { k: 'Elbow', v: 'RS00 · 14 N·m peak' },
-      { k: 'Arm yaw, wrist roll', v: 'EL05 · 6 N·m peak' },
-      { k: 'Gripper', v: 'SO-101 · STS3215 servo' },
+      { k: 'Joints', v: 'Five per arm' },
+      { k: 'Hands', v: 'SO-101 grippers' },
     ],
     callouts: [
-      { link: 'left_shoulder_pitch_link', label: 'LA2 · Shoulder roll · RS02', at: [0, 0, 0] },
-      { link: 'left_forearm', label: 'LA4 · Elbow · RS00', at: [0, 0, 0] },
-      { link: 'left_finger', label: 'Gripper · SO-101', at: [0, 0, 0] },
+      { link: 'left_shoulder_pitch_link', label: 'Shoulder' },
+      { link: 'left_forearm', label: 'Elbow' },
+      { link: 'left_finger', label: 'Gripper' },
     ],
   },
   {
@@ -59,13 +53,11 @@ export const chapters: Chapter[] = [
     title: 'Head',
     facts: [
       { k: 'Depth', v: 'RealSense D435i' },
-      { k: 'Stereo', v: '2 × colour, 60 mm baseline' },
-      { k: 'Neck', v: 'Pan ±69°, tilt 34°' },
-      { k: 'Shell', v: 'MJF PA12' },
+      { k: 'Eyes', v: 'Colour stereo pair' },
     ],
     callouts: [
-      { link: 'head', label: 'Stereo pair · 60 mm', at: [0, 0, 0] },
-      { link: 'neck', label: 'Neck · pan and tilt', at: [0, 0, 0] },
+      { link: 'head', label: 'Eyes' },
+      { link: 'neck', label: 'Neck' },
     ],
   },
   {
@@ -73,27 +65,12 @@ export const chapters: Chapter[] = [
     group: 'torso',
     title: 'Torso',
     facts: [
-      { k: 'Compute', v: 'Intel N100 · Ubuntu 24.04' },
-      { k: 'Power', v: '44.4 V nominal · 222 Wh' },
-      { k: 'Buses', v: '4 × CAN to actuators, 1 to power' },
-      { k: 'Stop', v: 'Hardware e-stop + RC failsafe' },
+      { k: 'Compute', v: 'Intel N100' },
+      { k: 'Stop', v: 'Hardware e-stop' },
     ],
-    callouts: [{ link: 'base', label: 'Power board · N100 · 12S', at: [0, 0, 0] }],
+    callouts: [{ link: 'base', label: 'Power and compute' }],
   },
 ];
-
-export const tools = [
-  { name: 'look', args: 'camera', does: 'A photo from either eye, the depth camera or a wrist' },
-  { name: 'point_head', args: 'pan, tilt', does: 'Turn the head toward something' },
-  { name: 'locate', args: 'u, v', does: 'A pixel of the depth photo to a position in metres' },
-  { name: 'walk_to', args: 'forward, left, heading', does: 'Walk to a point, then face a heading' },
-  { name: 'turn', args: 'degrees', does: 'Turn in place' },
-  { name: 'pick', args: 'x, y, z, width', does: 'Grasp an object around its middle and lift it' },
-  { name: 'place', args: 'x, y, z', does: 'Set the held object down' },
-  { name: 'say / listen', args: 'text · seconds', does: 'Speak, and hear what was said' },
-  { name: 'get_status', args: '', does: 'Battery, faults, tilt, the hottest joint' },
-  { name: 'stop', args: '', does: 'Damp every actuator at once. Always available' },
-] as const;
 
 export type ConsoleLine =
   | { kind: 'user'; text: string }
@@ -117,10 +94,4 @@ export const session: ConsoleLine[] = [
   { kind: 'call', tool: 'say', args: 'text="Here you go."', result: 'Done: spoken', ms: 900 },
 ];
 
-export const research = [
-  { title: 'Learned grasping', body: 'Demonstrations recorded with LeRobot, then an ACT policy trained on them.' },
-  { title: 'Sim to real', body: 'Bench measurements of actuator friction, inertia and delay, then a retrained walking policy.' },
-  { title: 'Stereo depth', body: 'Depth from the colour pair once it is calibrated on the robot.' },
-  { title: 'Lower modules', body: 'Legs and a desk stand under the same top module. The robot detects which one it has.' },
-] as const;
 

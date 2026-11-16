@@ -1,59 +1,20 @@
----
-const legJoints = [
-  { code: 'LL1', name: 'Hip yaw' },
-  { code: 'LL2', name: 'Hip roll' },
-  { code: 'LL3', name: 'Hip pitch' },
-  { code: 'LL4', name: 'Knee' },
-  { code: 'LL5', name: 'Ankle pitch' },
-  { code: 'LL6', name: 'Ankle roll' },
-];
----
-
 <section class="hero" id="top" data-stage data-shot="hero">
   <div class="drag" data-drag aria-hidden="true"></div>
 
-  <div class="wrap grid">
-    <div class="copy">
-      <h1 class="title" aria-label="Totally tubular.">
-        <span class="line"><span class="word" data-hero-in style="--i: 0">Totally</span></span>
-        <span class="line"><span class="word serif" data-hero-in style="--i: 1">tubular.</span></span>
-      </h1>
-    </div>
-
-    <aside class="hud" data-hero-in style="--i: 2" aria-label="Live joint telemetry from the walking policy">
-      <table class="mono tnum">
-        <thead>
-          <tr><th>Joint</th><th class="r">Angle</th><th class="c">Torque</th></tr>
-        </thead>
-        <tbody>
-          {
-            legJoints.map((j, i) => (
-              <tr data-joint={i}>
-                <td>
-                  <span class="code">{j.code}</span>
-                  {j.name}
-                </td>
-                <td class="r" data-angle>+0.0°</td>
-                <td class="bar">
-                  <span class="track">
-                    <span class="fill" data-fill />
-                  </span>
-                </td>
-              </tr>
-            ))
-          }
-        </tbody>
-      </table>
-    </aside>
+  <div class="wrap">
+    <h1 class="title" aria-label="Totally tubular.">
+      <span class="line"><span class="word" data-hero-in style="--i: 0">Totally</span></span>
+      <span class="line"><span class="word serif" data-hero-in style="--i: 1">tubular.</span></span>
+    </h1>
   </div>
 
-  <div class="loader mono" data-loader aria-hidden="true">
+  <div class="loader mono" aria-hidden="true">
     <span>Loading TK1</span>
     <span class="tnum" data-loader-pct>0%</span>
     <span class="track"><span class="fill" data-loader-fill></span></span>
   </div>
 
-  <a class="scroll mono" href="#tk1" aria-label="Scroll down" data-hero-in style="--i: 3">
+  <a class="scroll" href="#mission" aria-label="Scroll down" data-hero-in style="--i: 3">
     <span class="tick"></span>
   </a>
 </section>
@@ -80,22 +41,10 @@ const legJoints = [
     cursor: grabbing;
   }
 
-  .grid {
+  .wrap {
     position: relative;
     z-index: 1;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: 48px;
     pointer-events: none;
-  }
-
-  .copy {
-    max-width: 640px;
-  }
-
-  .copy > * {
-    pointer-events: auto;
   }
 
   .title {
@@ -127,94 +76,6 @@ const legJoints = [
     line-height: 0.82;
   }
 
-  .hud {
-    width: 300px;
-    padding: 6px 16px;
-    border: 1px solid var(--line);
-    background: rgb(11 11 12 / 0.55);
-    backdrop-filter: blur(10px);
-    border-radius: 2px;
-    pointer-events: auto;
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 6px 0;
-    font-size: 10.5px;
-    text-transform: none;
-    letter-spacing: 0.02em;
-  }
-
-  th {
-    font-weight: 400;
-    text-align: left;
-    color: var(--ink-4);
-    padding: 4px 0;
-    font-size: 9.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-  }
-
-  td {
-    padding: 4px 0;
-    color: var(--ink-2);
-    white-space: nowrap;
-  }
-
-  td .code {
-    color: var(--ink-4);
-    margin-right: 8px;
-  }
-
-  .r {
-    text-align: right;
-  }
-
-  th.c {
-    text-align: center;
-    padding-left: 14px;
-  }
-
-  td.r {
-    color: var(--ink);
-  }
-
-  .bar {
-    width: 84px;
-    padding-inline: 14px 10px;
-  }
-
-  .track {
-    position: relative;
-    display: block;
-    height: 3px;
-    background: var(--line);
-  }
-
-  .bar .track::after {
-    content: '';
-    position: absolute;
-    left: 50%;
-    top: -2px;
-    bottom: -2px;
-    width: 1px;
-    background: var(--ink-4);
-  }
-
-  .fill {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 50%;
-    width: 0;
-    background: var(--ink);
-  }
-
-  .fill.hot {
-    background: var(--signal);
-  }
-
   .loader {
     position: absolute;
     right: var(--gutter);
@@ -222,22 +83,26 @@ const legJoints = [
     display: grid;
     grid-template-columns: auto auto;
     gap: 8px 24px;
+    width: 180px;
     color: var(--ink-3);
     font-size: 10px;
     transition: opacity 0.6s;
-    width: 180px;
   }
 
-  .loader .track {
+  .track {
+    position: relative;
     grid-column: 1 / -1;
+    display: block;
+    height: 2px;
+    background: var(--line);
   }
 
-  .loader .fill {
-    left: 0;
-    width: 100%;
+  .fill {
+    position: absolute;
+    inset: 0;
+    background: var(--ink-2);
     transform-origin: left;
     transform: scaleX(0);
-    background: var(--ink-2);
   }
 
   :global(.stage-ready) .loader {
@@ -256,6 +121,7 @@ const legJoints = [
 
   .tick {
     position: relative;
+    display: block;
     width: 1px;
     height: 22px;
     background: var(--line-2);
@@ -281,7 +147,6 @@ const legJoints = [
 
   [data-hero-in] {
     opacity: 0;
-    transform: translate3d(0, 0.5em, 0);
     animation: rise 1.4s var(--ease) forwards;
     animation-delay: calc(0.15s + var(--i) * 0.1s);
   }
@@ -297,18 +162,10 @@ const legJoints = [
     }
   }
 
-  @media (max-width: 1100px) {
-    .hud {
-      display: none;
-    }
-  }
-
   @media (max-width: 900px) {
     .hero {
       padding-top: 52svh;
     }
-
-
   }
 
   @media (prefers-reduced-motion: reduce) {

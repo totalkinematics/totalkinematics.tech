@@ -7,7 +7,6 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",
-    "drawings": "node scripts/drawings.mjs",
     "shots": "node scripts/shots.mjs"
   },
   "dependencies": {

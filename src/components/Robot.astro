@@ -1,38 +1,12 @@
 ---
 import { chapters, specs } from '../data/site';
-import walk from '../../public/tk1/walk.json';
-
-const childLink: Record<string, string> = {
-  hip_yaw: 'hip_yaw_link',
-  hip_roll: 'hip_roll_link',
-  hip_pitch: 'thigh',
-  knee: 'shin',
-  ankle_pitch: 'ankle',
-  ankle_roll: 'foot',
-  shoulder_pitch: 'shoulder_pitch_link',
-  shoulder_roll: 'shoulder_roll_link',
-  arm_yaw: 'upper_arm',
-  elbow: 'forearm',
-  wrist_roll: 'hand',
-};
-
-const rows = walk.joints
-  .filter((j) => j.name.startsWith('left_'))
-  .map((j) => {
-    const joint = j.name.slice(5);
-    return {
-      name: joint.replace(/_/g, ' '),
-      codes: `${j.code} ${j.code.replace('L', 'R')}`,
-      actuator: j.actuator,
-      links: [`left_${childLink[joint]}`, `right_${childLink[joint]}`].join(' '),
-    };
-  });
 ---
 
 <section class="robot" id="tk1">
   <div class="intro solid">
     <div class="wrap">
       <h2 class="tk1" data-reveal>TK1</h2>
+      <p class="sub" data-reveal style="--d: 1">A modified Berkeley Humanoid Lite.</p>
       <dl class="specs">
         {
           specs.map((s, i) => (
@@ -81,33 +55,6 @@ const rows = walk.joints
       ))
     }
 
-    <article class="chapter joints" data-chapter="joints" data-shot="hero">
-      <div class="wrap">
-        <div class="card wide">
-          <h3 class="h2">Joints</h3>
-          <table class="table mono tnum">
-            <thead>
-              <tr>
-                <th>Joint</th>
-                <th>Codes</th>
-                <th class="r">Actuator</th>
-              </tr>
-            </thead>
-            <tbody>
-              {
-                rows.map((r) => (
-                  <tr data-links={r.links} tabindex="0">
-                    <td class="name">{r.name}</td>
-                    <td class="dim">{r.codes}</td>
-                    <td class="r">{r.actuator}</td>
-                  </tr>
-                ))
-              }
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </article>
   </div>
 </section>
 
@@ -115,6 +62,12 @@ const rows = walk.joints
   .intro {
     padding-block: clamp(120px, 16vw, 220px) clamp(80px, 10vw, 140px);
     border-top: 1px solid var(--line);
+  }
+
+  .sub {
+    margin-top: 28px;
+    font-size: clamp(18px, 1.5vw, 22px);
+    color: var(--ink-2);
   }
 
   .tk1 {
@@ -129,7 +82,7 @@ const rows = walk.joints
 
   .specs {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     margin-top: clamp(64px, 9vw, 128px);
     border-top: 1px solid var(--line);
   }
@@ -199,19 +152,11 @@ const rows = walk.joints
     align-items: center;
   }
 
-  .chapter.joints {
-    min-height: 160svh;
-  }
-
   .card {
     position: sticky;
     top: 0;
     max-width: 420px;
     padding: 36px 0;
-  }
-
-  .card.wide {
-    max-width: 460px;
   }
 
   .card .h2 {
@@ -313,61 +258,6 @@ const rows = walk.joints
     padding: 4px 8px;
     background: rgb(11 11 12 / 0.75);
     border: 1px solid var(--line);
-  }
-
-  .table {
-    width: 100%;
-    border-collapse: collapse;
-    text-transform: none;
-    letter-spacing: 0.01em;
-    font-size: 11.5px;
-  }
-
-  .table th {
-    text-align: left;
-    font-weight: 400;
-    color: var(--ink-4);
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    padding: 0 0 10px;
-  }
-
-  .table td {
-    padding: 9px 0;
-    border-top: 1px solid var(--line);
-    color: var(--ink-2);
-    transition: color 0.25s;
-  }
-
-  .table tr:last-child td {
-    border-bottom: 1px solid var(--line);
-  }
-
-  .table .name {
-    color: var(--ink);
-    text-transform: capitalize;
-  }
-
-  .table .dim {
-    color: var(--ink-4);
-  }
-
-  .table .r {
-    text-align: right;
-  }
-
-  .table tbody tr {
-    cursor: crosshair;
-  }
-
-  .table tbody tr:hover td,
-  .table tbody tr:focus-visible td {
-    color: var(--signal);
-  }
-
-  .table tbody tr:focus-visible {
-    outline: none;
   }
 
   @media (max-width: 900px) {

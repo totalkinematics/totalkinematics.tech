@@ -39,19 +39,17 @@ async function run(name, viewport, targets) {
 
 const desktop = [
   ['01-hero', null, 0],
+  ['02-mission', '#mission', 0.1],
   ['03-tk1', '#tk1', 0],
   ['04-legs', '[data-chapter="legs"]', 0.3],
   ['05-arms', '[data-chapter="arms"]', 0.3],
   ['06-head', '[data-chapter="head"]', 0.3],
   ['07-torso', '[data-chapter="torso"]', 0.3],
-  ['08-joints', '[data-chapter="joints"]', 0.3],
   ['09-intel', '#intelligence', 0.1, 9000],
-  ['12-parts', '#parts', 0],
-  ['13-parts-mid', '#parts', 1.5],
-  ['14-bench', '#kinebench', 0.3, 7500],
-  ['15-research', '#research', 0],
-  ['16-close', '[data-close]', 0.2],
-  ['17-footer', 'footer.foot', -0.5],
+  ['14-bench', '#kinebench', 0],
+  ['14b-deck', '[data-deck]', -0.2],
+  ['15-research', '#research', 0.2],
+  ['17-close', '[data-close]', 0.2],
 ];
 
 const only = process.env.ONLY;
@@ -59,10 +57,9 @@ await run('desktop', { width: 1440, height: 900 }, only ? desktop.filter(([l]) =
 if (!only) {
   await run('mobile', { width: 390, height: 844 }, [
     ['01-hero', null, 0],
-    ['03-tk1', '#tk1', 0],
+    ['02-mission', '#mission', 0.1],
     ['04-legs', '[data-chapter="legs"]', 0.4],
-    ['09-intel', '#intelligence', 0.1, 6000],
-    ['17-footer', 'footer.foot', -0.5],
+    ['14b-deck', '[data-deck]', -0.2],
   ]);
 }
 await browser.close();
