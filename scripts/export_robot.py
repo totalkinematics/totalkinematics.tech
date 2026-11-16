@@ -6,12 +6,13 @@ Run with the robot repository's interpreter, from a checkout of that repository:
     cd <robot checkout>
     <robot>/.venv/bin/python <site>/scripts/export_robot.py --out <site>/public/tk1
 
-Writes tk1.json (manifest) and tk1.bin (geometry), walk.json and walk.bin (motion).
+Writes tk1.json (manifest) and tk1.bin.gz (geometry), walk.json and walk.bin (motion).
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import math
 import subprocess
@@ -72,6 +73,10 @@ class Blob:
 
     def write(self, path: Path) -> None:
         path.write_bytes(b"".join(self.chunks))
+
+    def write_gzip(self, path: Path) -> None:
+        """Cloudflare does not compress binary responses, so the large geometry ships gzipped."""
+        path.write_bytes(gzip.compress(b"".join(self.chunks), compresslevel=9, mtime=0))
 
 
 def tessellate(shape, tolerance: float) -> tuple[np.ndarray, np.ndarray]:
@@ -166,7 +171,7 @@ def export_geometry(out: Path, sha: str) -> list[str]:
         if entry:
             mesh = add_mesh(np.concatenate(entry["v"]), np.concatenate(entry["i"]).astype(np.uint32), np.concatenate(entry["l"]))
         links.append({"name": name, "group": LINK_GROUP[name], "mesh": mesh, "instances": instances.get(name, [])})
-    blob.write(out / "tk1.bin")
+    blob.write_gzip(out / "tk1.bin.gz")
     triangles = sum(m["index"][1] // 3 for m in meshes)
     segments = sum(m["lines"][1] // 6 for m in meshes)
     manifest = {

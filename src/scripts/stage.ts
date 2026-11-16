@@ -135,7 +135,9 @@ async function fetchBuffer(url: string, onProgress: (share: number) => void): Pr
     offset += chunk.length;
   }
   onProgress(1);
-  return out.buffer;
+  const gzipped = out[0] === 0x1f && out[1] === 0x8b;
+  if (!gzipped) return out.buffer;
+  return new Response(new Blob([out]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
 const damp = (current: number, target: number, lambda: number, dt: number) =>
@@ -209,7 +211,7 @@ export class Stage {
     let motionShare = 0;
     const report = () => onProgress(geometryShare * 0.93 + motionShare * 0.07);
     const [geometry, motion] = await Promise.all([
-      fetchBuffer(`${base}/tk1.bin`, (s) => ((geometryShare = s), report())),
+      fetchBuffer(`${base}/tk1.bin.gz`, (s) => ((geometryShare = s), report())),
       fetchBuffer(`${base}/walk.bin`, (s) => ((motionShare = s), report())),
     ]);
     this.build(manifest, geometry);
