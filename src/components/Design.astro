@@ -28,12 +28,14 @@ const { design } = Astro.props;
 </article>
 
 <style>
-  /* Sans, because the serif's 1 reads as an l: "handl". */
+  /* Set like the TK1 heading, so every design name reads the same. */
   .name {
-    font-weight: 500;
-    font-size: clamp(56px, 7vw, 112px);
-    line-height: 0.95;
-    letter-spacing: -0.03em;
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: clamp(88px, 11vw, 168px);
+    line-height: 0.9;
+    letter-spacing: 0.035em;
+    font-kerning: normal;
     margin-left: -0.04em;
   }
 
