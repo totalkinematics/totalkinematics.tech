@@ -1,9 +1,5 @@
 ---
-import Design from './Design.astro';
-import { designs } from '../data/site';
-
 const areas = [
-  { id: 'hands', title: 'Hands', body: 'Sophisticated hands, fingers and other appendages.' },
   { id: 'quantum', title: 'Quantum', body: 'Quantum data links, and quantum computing in robotics.' },
   { id: 'systems', title: 'Systems', body: 'Interdisciplinary research across hardware, software and systems.' },
 ];
@@ -11,100 +7,56 @@ const orbit = Array.from({ length: 25 }, (_, i) => {
   const t = (i / 24) * Math.PI * 2;
   return [60 + 26 * Math.cos(t), 38 + 8 * Math.sin(t)].map((v) => v.toFixed(2));
 });
-const fingers = [
-  { x: 41, len: [15, 11, 8] },
-  { x: 52, len: [17, 12, 9] },
-  { x: 63, len: [16, 11, 8] },
-  { x: 74, len: [12, 9, 7] },
-].map((f) => {
-  const y0 = 58;
-  const y1 = y0 - f.len[0];
-  const y2 = y1 - f.len[1];
-  return { x: f.x, y0, y1, y2, y3: y2 - f.len[2] };
-});
 const xs = orbit.map((p) => p[0]).join(';');
 const ys = orbit.map((p) => p[1]).join(';');
 ---
 
-<section id="research">
-  <div class="areas solid section">
-    <div class="wrap">
-      <header class="mast">
-        <h2 class="h2" data-reveal>Research</h2>
-        <p class="lede" data-reveal style="--d: 1">
-          Creating extensible, highly applicable robotic platforms to push the frontier of physical AI.
-        </p>
-      </header>
-      <ol class="list">
-        {
-          areas.map((a, i) => (
-            <li data-reveal style={`--d: ${i}`}>
-              <figure class={`art ${a.id}`} aria-hidden="true">
-                {a.id === 'hands' && (
-                  <svg viewBox="0 0 120 120">
-                    <path class="palm" d="M34 64 Q34 58 40 58 L76 58 Q82 58 82 64 L82 90 Q82 100 72 102 L46 102 Q34 100 34 88 Z" />
-                    <line class="wrist" x1="46" y1="102" x2="48" y2="116" />
-                    <line class="wrist" x1="72" y1="102" x2="70" y2="116" />
-                    {fingers.map((f, i) => (
-                      <g class="f" style={`--i: ${i}; transform-origin: ${f.x}px ${f.y0}px`}>
-                        <line x1={f.x} y1={f.y0} x2={f.x} y2={f.y1} />
-                        <g class="p2" style={`transform-origin: ${f.x}px ${f.y1}px`}>
-                          <line x1={f.x} y1={f.y1} x2={f.x} y2={f.y2} />
-                          <g class="p3" style={`transform-origin: ${f.x}px ${f.y2}px`}>
-                            <line x1={f.x} y1={f.y2} x2={f.x} y2={f.y3} />
-                          </g>
-                        </g>
-                      </g>
-                    ))}
-                    {fingers.map((f) => (
-                      <circle cx={f.x} cy={f.y0} r="1.6" />
-                    ))}
-                    <g class="thumb" style="transform-origin: 36px 86px">
-                      <line x1="36" y1="86" x2="25" y2="74" />
-                      <g class="tt" style="transform-origin: 25px 74px">
-                        <line x1="25" y1="74" x2="20" y2="62" />
-                        <circle cx="20" cy="62" r="1.6" />
-                      </g>
-                      <circle cx="25" cy="74" r="1.6" />
-                    </g>
-                    <circle cx="36" cy="86" r="1.6" />
-                  </svg>
-                )}
-                {a.id === 'quantum' && (
-                  <svg viewBox="0 0 120 120">
-                    <circle class="sphere" cx="60" cy="60" r="38" />
-                    <path class="equator back" d="M22 60 A38 11 0 0 1 98 60" />
-                    <path class="equator" d="M22 60 A38 11 0 0 0 98 60" />
-                    <line class="axis" x1="60" y1="16" x2="60" y2="104" />
-                    <line class="state" x1="60" y1="60" x2="86" y2="38">
-                      <animate attributeName="x2" dur="4s" repeatCount="indefinite" values={xs} />
-                      <animate attributeName="y2" dur="4s" repeatCount="indefinite" values={ys} />
-                    </line>
-                    <circle class="tip" cx="86" cy="38" r="2.6">
-                      <animate attributeName="cx" dur="4s" repeatCount="indefinite" values={xs} />
-                      <animate attributeName="cy" dur="4s" repeatCount="indefinite" values={ys} />
-                    </circle>
-                    <circle class="origin" cx="60" cy="60" r="1.8" />
-                  </svg>
-                )}
-                {a.id === 'systems' && (
-                  <svg viewBox="0 0 120 120">
-                    <circle class="ring r1" cx="48" cy="50" r="24" />
-                    <circle class="ring r2" cx="72" cy="50" r="24" />
-                    <circle class="ring r3" cx="60" cy="72" r="24" />
-                    <circle class="core" cx="60" cy="57" r="2.6" />
-                  </svg>
-                )}
-              </figure>
-              <h3>{a.title}</h3>
-              <p>{a.body}</p>
-            </li>
-          ))
-        }
-      </ol>
-    </div>
+<section class="areas solid section" id="research">
+  <div class="wrap">
+    <header class="mast">
+      <h2 class="h2" data-reveal>Research</h2>
+      <p class="lede" data-reveal style="--d: 1">
+        Creating extensible, highly applicable robotic platforms to push the frontier of physical AI.
+      </p>
+    </header>
+    <ol class="list">
+      {
+        areas.map((a, i) => (
+          <li data-reveal style={`--d: ${i}`}>
+            <figure class={`art ${a.id}`} aria-hidden="true">
+              {a.id === 'quantum' && (
+                <svg viewBox="0 0 120 120">
+                  <circle class="sphere" cx="60" cy="60" r="38" />
+                  <path class="equator back" d="M22 60 A38 11 0 0 1 98 60" />
+                  <path class="equator" d="M22 60 A38 11 0 0 0 98 60" />
+                  <line class="axis" x1="60" y1="16" x2="60" y2="104" />
+                  <line class="state" x1="60" y1="60" x2="86" y2="38">
+                    <animate attributeName="x2" dur="4s" repeatCount="indefinite" values={xs} />
+                    <animate attributeName="y2" dur="4s" repeatCount="indefinite" values={ys} />
+                  </line>
+                  <circle class="tip" cx="86" cy="38" r="2.6">
+                    <animate attributeName="cx" dur="4s" repeatCount="indefinite" values={xs} />
+                    <animate attributeName="cy" dur="4s" repeatCount="indefinite" values={ys} />
+                  </circle>
+                  <circle class="origin" cx="60" cy="60" r="1.8" />
+                </svg>
+              )}
+              {a.id === 'systems' && (
+                <svg viewBox="0 0 120 120">
+                  <circle class="ring r1" cx="48" cy="50" r="24" />
+                  <circle class="ring r2" cx="72" cy="50" r="24" />
+                  <circle class="ring r3" cx="60" cy="72" r="24" />
+                  <circle class="core" cx="60" cy="57" r="2.6" />
+                </svg>
+              )}
+            </figure>
+            <h3>{a.title}</h3>
+            <p>{a.body}</p>
+          </li>
+        ))
+      }
+    </ol>
   </div>
-  {designs.map((design) => <Design design={design} />)}
 </section>
 
 <style>
@@ -126,7 +78,7 @@ const ys = orbit.map((p) => p[1]).join(';');
 
   .list {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     border-top: 1px solid var(--line);
   }
 
@@ -165,87 +117,6 @@ const ys = orbit.map((p) => p[1]).join(';');
   .art circle,
   .art rect {
     fill: var(--bg);
-  }
-
-  .hands .palm {
-    fill: var(--bg);
-  }
-
-  .hands .wrist {
-    stroke: var(--ink-3);
-  }
-
-  .hands .f,
-  .hands .p2,
-  .hands .p3 {
-    animation: curl 3.6s var(--ease-in-out) infinite;
-    animation-delay: calc(var(--i, 0) * 0.16s);
-  }
-
-  .hands .p2 {
-    animation-name: curl-mid;
-  }
-
-  .hands .p3 {
-    animation-name: curl-tip;
-  }
-
-  .hands .thumb,
-  .hands .tt {
-    animation: thumb 3.6s var(--ease-in-out) infinite;
-    animation-delay: 0.7s;
-  }
-
-  @keyframes curl {
-    0%,
-    10%,
-    60%,
-    100% {
-      transform: scaleY(1);
-    }
-    30%,
-    42% {
-      transform: scaleY(0.62);
-    }
-  }
-
-  @keyframes curl-mid {
-    0%,
-    10%,
-    60%,
-    100% {
-      transform: scaleY(1);
-    }
-    30%,
-    42% {
-      transform: scaleY(0.4);
-    }
-  }
-
-  @keyframes curl-tip {
-    0%,
-    10%,
-    60%,
-    100% {
-      transform: scaleY(1);
-    }
-    30%,
-    42% {
-      transform: scaleY(0.25);
-    }
-  }
-
-  @keyframes thumb {
-    0%,
-    10%,
-    60%,
-    100% {
-      transform: rotate(0deg);
-    }
-    30%,
-    42% {
-      transform: rotate(38deg);
-    }
   }
 
   .quantum .sphere {

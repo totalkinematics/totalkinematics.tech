@@ -8,10 +8,10 @@ interface Props {
 const { design } = Astro.props;
 ---
 
-<article class="screen" id={design.id} data-stage data-design={design.id} data-shot={design.id}>
+<article class="screen design" id={design.id} data-stage data-model={design.id} data-shot={design.id}>
   <div class="wrap">
     <div class="card">
-      <h3 class="name">{design.id}</h3>
+      <h2 class="name">{design.name}</h2>
       <p class="what">{design.what}</p>
       <dl class="facts mono">
         {
@@ -28,11 +28,10 @@ const { design } = Astro.props;
 </article>
 
 <style>
-  /* Set like the TK1 heading, so every design name reads the same. */
   .name {
     font-family: var(--serif);
     font-weight: 400;
-    font-size: clamp(88px, 11vw, 168px);
+    font-size: clamp(64px, 11vw, 168px);
     line-height: 0.9;
     letter-spacing: 0.035em;
     font-kerning: normal;
@@ -40,7 +39,7 @@ const { design } = Astro.props;
   }
 
   .what {
-    margin: 40px 0 36px;
+    margin: clamp(24px, 3vw, 40px) 0 clamp(24px, 3vw, 36px);
     font-size: clamp(17px, 1.35vw, 20px);
     color: var(--ink-2);
   }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BG, INK, SIGNAL, place, type Range } from './ink';
+import { BG, INK, place, type Range } from './ink';
 import { Run, type RunData } from './run';
 
 interface Manifest {
@@ -35,11 +35,6 @@ export interface Shot {
   run: boolean;
 }
 
-export interface Callout {
-  link: string;
-  el: HTMLElement;
-}
-
 /** Groups drawn fainter than the rest of their model. */
 const FAINT: Record<string, number> = { wearer: 0.3 };
 
@@ -48,14 +43,11 @@ const tk1 = { ...still, model: 'tk1', drop: 0.16, shadow: 0.42 };
 
 export const SHOTS: Record<string, Shot> = {
   hero: { ...tk1, target: [0, 0.54, 0], distance: 3.1, azimuth: 38, elevation: 7, shift: 0.17 },
-  legs: { ...tk1, target: [0, 0.36, -0.02], distance: 2.0, azimuth: 70, elevation: 5 },
-  arms: { ...tk1, target: [0, 0.74, -0.06], distance: 1.6, azimuth: 30, elevation: 14 },
-  head: { ...tk1, target: [0, 0.96, 0], distance: 0.95, azimuth: 30, elevation: 6 },
-  torso: { ...tk1, target: [0, 0.72, 0], distance: 1.75, azimuth: 148, elevation: 12 },
-  run: { ...tk1, target: [0, 0.35, 0], distance: 6, azimuth: 52, elevation: 30, shift: 0.22, swing: 14, run: true, drop: 0.6 },
-  hand1: { ...still, model: 'hand1', target: [0, 0.27, 0], distance: 1.5, azimuth: 28, elevation: 10, drop: 0.07, shadow: 0.14 },
-  glove1: { ...still, model: 'glove1', target: [0, 0.1, 0], distance: 0.72, azimuth: 50, elevation: 16, drop: 0.05, shadow: 0.1 },
-  dog1: { ...still, model: 'dog1', target: [0, 0.2, 0], distance: 1.9, azimuth: 50, elevation: 12, drop: 0.2, back: 2.2, shadow: 0.34 },
+  tk1: { ...tk1, target: [0, 0.56, 0], distance: 2.9, azimuth: 24, elevation: 9, drop: 0.5, back: 1.7 },
+  run: { ...tk1, target: [0, 0.35, 0], distance: 6, azimuth: 52, elevation: 30, shift: 0.22, swing: 14, run: true, drop: 0.25, back: 1.1 },
+  hand1: { ...still, model: 'hand1', target: [0, 0.27, 0], distance: 1.5, azimuth: 28, elevation: 10, drop: 0.21, back: 1.6, shadow: 0.14 },
+  glove1: { ...still, model: 'glove1', target: [0, 0.1, 0], distance: 0.72, azimuth: 50, elevation: 16, drop: 0.12, back: 1.8, shadow: 0.1 },
+  dog1: { ...still, model: 'dog1', target: [0, 0.2, 0], distance: 1.9, azimuth: 50, elevation: 12, drop: 0.37, back: 2.2, shadow: 0.34 },
 };
 
 const faceVertex = /* glsl */ `
@@ -72,8 +64,6 @@ const faceVertex = /* glsl */ `
 const faceFragment = /* glsl */ `
   uniform vec3 uBg;
   uniform vec3 uInk;
-  uniform vec3 uSignal;
-  uniform float uLit;
   varying vec3 vNormal;
   varying vec3 vView;
   void main() {
@@ -82,8 +72,7 @@ const faceFragment = /* glsl */ `
     float facing = abs(dot(n, v));
     float rim = pow(1.0 - facing, 3.0);
     float key = max(dot(n, normalize(vec3(0.3, 0.8, 0.5))), 0.0);
-    vec3 tint = mix(uInk, uSignal, uLit);
-    vec3 color = uBg + tint * (0.004 + key * 0.008 + rim * (0.03 + uLit * 0.06));
+    vec3 color = uBg + uInk * (0.004 + key * 0.008 + rim * 0.03);
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
   }
@@ -127,11 +116,6 @@ const floorFragment = /* glsl */ `
 
 interface Link {
   node: THREE.Object3D;
-  group: string;
-  base: number;
-  lines: THREE.LineBasicMaterial;
-  faces: THREE.ShaderMaterial;
-  lit: number;
 }
 
 async function fetchBuffer(url: string, onProgress: (share: number) => void): Promise<ArrayBuffer> {
@@ -215,13 +199,13 @@ class Model {
       const faces = new THREE.ShaderMaterial({
         vertexShader: faceVertex,
         fragmentShader: faceFragment,
-        uniforms: { uBg: { value: BG }, uInk: { value: INK }, uSignal: { value: SIGNAL }, uLit: { value: 0 } },
+        uniforms: { uBg: { value: BG }, uInk: { value: INK } },
         side: THREE.DoubleSide,
         polygonOffset: true,
         polygonOffsetFactor: 1,
         polygonOffsetUnits: 1,
       });
-      const lines = new THREE.LineBasicMaterial({ color: INK.clone(), transparent: true, opacity: base });
+      const lines = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: base });
       const parts = [
         ...(link.mesh === null ? [] : [{ mesh: link.mesh, matrix: null as number[] | null }]),
         ...link.instances,
@@ -237,7 +221,7 @@ class Model {
         node.add(holder);
       }
       this.root.add(node);
-      this.links.set(link.name, { node, group: link.group, base, lines, faces, lit: 0 });
+      this.links.set(link.name, { node });
     }
   }
 
@@ -251,7 +235,7 @@ class Model {
   }
 
   /** `posed` says something else has posed the links this frame, so the model's own loop stays out of it. */
-  tick(dt: number, still: boolean, highlight: string | null, posed = false) {
+  tick(dt: number, still: boolean, posed = false) {
     if (this.plot < 1) {
       this.plot = still ? 1 : Math.min(this.plot + dt / 2.8, 1);
       const eased = 1 - Math.pow(1 - this.plot, 3);
@@ -262,15 +246,6 @@ class Model {
     }
     if (!still) this.time += dt;
     if (!posed) this.pose((this.time * this.clip.fps) % this.clip.frames);
-    for (const link of this.links.values()) {
-      const lit = highlight === null ? 0 : link.group === highlight ? 1 : -1;
-      link.lit = damp(link.lit, lit, 5, dt);
-      const on = Math.max(link.lit, 0);
-      const off = Math.max(-link.lit, 0);
-      link.lines.color.copy(INK).lerp(SIGNAL, on);
-      link.lines.opacity = link.base * (1 + on * 0.22 - off * 0.76);
-      link.faces.uniforms.uLit.value = on;
-    }
     return this.time;
   }
 }
@@ -295,11 +270,8 @@ export class Stage {
   private pointer = new THREE.Vector2();
   private pointerDamped = new THREE.Vector2();
   private drag = { active: false, x: 0, azimuth: 0, held: 0 };
-  private highlight: string | null = null;
-  private callouts: Callout[] = [];
   private width = 1;
   private height = 1;
-  private tmpV = new THREE.Vector3();
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -440,14 +412,6 @@ export class Stage {
     }
   }
 
-  setHighlight(group: string | null) {
-    this.highlight = group;
-  }
-
-  setCallouts(callouts: Callout[]) {
-    this.callouts = callouts;
-  }
-
   setVisible(visible: boolean) {
     this.visible = visible;
     if (visible && !this.running) this.start();
@@ -499,7 +463,7 @@ export class Stage {
       this.onRun(run.time, run.advance(dt));
     }
     if (this.current) {
-      const time = this.current.tick(dt, this.reducedMotion, this.highlight, run !== null);
+      const time = this.current.tick(dt, this.reducedMotion, run !== null);
       this.floor.uniforms.uOffset.value = run ? 0 : (time * this.current.speed) % 10;
     }
     const floor = this.floor.uniforms;
@@ -546,18 +510,5 @@ export class Stage {
     this.applyShift();
 
     this.renderer.render(this.scene, this.camera);
-    this.placeCallouts();
-  }
-
-  private placeCallouts() {
-    for (const { link, el } of this.callouts) {
-      const node = this.current?.links.get(link)?.node;
-      if (!node) continue;
-      node.getWorldPosition(this.tmpV);
-      this.tmpV.project(this.camera);
-      const x = (this.tmpV.x * 0.5 + 0.5) * this.width;
-      const y = (-this.tmpV.y * 0.5 + 0.5) * this.height;
-      el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-    }
   }
 }

@@ -222,19 +222,23 @@ button {
   }
 }
 
-/* A screen where the stage shows through, with a card of text that stays put beside the model. */
+/* A screen where the stage shows through. Its text holds still in the middle of the viewport, beside the model,
+   while the screen scrolls past. */
 .screen {
   position: relative;
-  min-height: 150svh;
+  min-height: 160svh;
+}
+
+.screen > .wrap {
+  position: sticky;
+  top: 0;
+  height: 100svh;
   display: flex;
   align-items: center;
 }
 
 .screen .card {
-  position: sticky;
-  top: 0;
   max-width: 420px;
-  padding: 36px 0;
 }
 
 .facts div {
@@ -260,18 +264,21 @@ button {
   text-align: right;
 }
 
+/* On a phone the model takes the top of the screen and the text sits under it. */
 @media (max-width: 900px) {
   .screen {
+    min-height: 140svh;
+  }
+
+  .screen > .wrap {
     align-items: flex-end;
-    min-height: 130svh;
   }
 
   .screen .card {
-    top: auto;
-    bottom: 0;
+    width: 100%;
     max-width: none;
-    padding: 28px 0 40px;
-    background: linear-gradient(to top, var(--bg) 70%, rgb(11 11 12 / 0));
+    padding: 56px 0 32px;
+    background: linear-gradient(to top, var(--bg) 62%, rgb(11 11 12 / 0));
   }
 }
 

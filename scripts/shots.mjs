@@ -44,40 +44,25 @@ async function run(name, viewport, targets) {
 const desktop = [
   ['01-hero', null, 0],
   ['02-mission', '#mission', 0.1],
-  ['03-tk1', '#tk1', 0],
-  ['04-legs', '[data-chapter="legs"]', 0.3],
-  ['05-arms', '[data-chapter="arms"]', 0.3],
-  ['06-head', '[data-chapter="head"]', 0.3],
-  ['07-torso', '[data-chapter="torso"]', 0.3],
-  ['09-intel', '#intelligence', 0.3, 4000, 5],
-  ['10-intel-walk', '#intelligence', 0.5, 4000, 17],
-  ['11-intel-pick', '#intelligence', 0.8, 4000, 33],
-  ['14-bench', '#kinebench', 0],
-  ['14b-deck', '[data-deck]', -0.2],
-  ['15-research', '#research', 0.2],
-  ['16-hand1', '#hand1', 0.3, 5200],
-  ['16b-glove1', '#glove1', 0.3, 5200],
-  ['16c-dog1', '#dog1', 0.3, 5200],
-  ['17-close', '[data-close]', 0.2],
+  ['03-tk1', '#tk1', 0.3, 4000],
+  ['04-intel', '#intelligence', 0.3, 4000, 5],
+  ['05-intel-pick', '#intelligence', 0.8, 4000, 33],
+  ['06-bench', '#kinebench', 0],
+  ['07-deck', '[data-deck]', -0.2],
+  ['08-hand1', '#hand1', 0.3, 5200],
+  ['09-glove1', '#glove1', 0.3, 5200],
+  ['10-dog1', '#dog1', 0.3, 5200],
+  ['11-research', '#research', 0.1],
+  ['12-close', '[data-close]', 0.2],
   // Back up the page: the stage must return to the run and to the TK1.
-  ['18-up-dog1', '#dog1', 0.3, 5200],
-  ['19-up-intel-end', '#intelligence', 0.5, 5000, 42],
-  ['20-up-torso', '[data-chapter="torso"]', 0.3, 4000],
+  ['13-up-hand1', '#hand1', 0.3, 5200],
+  ['14-up-intel-end', '#intelligence', 0.5, 5000, 42],
+  ['15-up-tk1', '#tk1', 0.3, 4000],
 ];
 
 const only = process.env.ONLY;
 await run('desktop', { width: 1440, height: 900 }, only ? desktop.filter(([l]) => l.includes(only)) : desktop);
 if (!only) {
-  await run('mobile', { width: 390, height: 844 }, [
-    ['01-hero', null, 0],
-    ['02-mission', '#mission', 0.1],
-    ['04-legs', '[data-chapter="legs"]', 0.4],
-    ['10-intel-walk', '#intelligence', 0.5, 4000, 17],
-    ['14b-deck', '[data-deck]', -0.2],
-    ['15-research', '#research', 0.1],
-    ['16-hand1', '#hand1', 0.4, 5200],
-    ['16b-glove1', '#glove1', 0.4, 5200],
-    ['16c-dog1', '#dog1', 0.4, 5200],
-  ]);
+  await run('mobile', { width: 390, height: 844 }, desktop.slice(0, 12));
 }
 await browser.close();

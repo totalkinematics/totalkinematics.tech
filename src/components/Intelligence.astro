@@ -54,24 +54,14 @@ const rows = scene.rows as Row[];
   /* The run plays behind the card for as long as the reader stays on this screen. */
   .intel {
     min-height: 240svh;
-    align-items: flex-start;
-    border-top: 1px solid var(--line);
-  }
-
-  /* The wrap is as tall as the screen, so the card has room to stay put. */
-  .intel .wrap {
-    align-self: stretch;
   }
 
   .intel .card {
-    top: 0;
     max-width: 500px;
-    min-height: 100svh;
     display: flex;
     flex-direction: column;
-    justify-content: center;
     gap: clamp(28px, 4vw, 48px);
-    padding: 96px 0 48px;
+    padding-top: 72px;
   }
 
   .intel .h2 {
@@ -231,13 +221,16 @@ const rows = scene.rows as Row[];
 
   @media (max-width: 900px) {
     .intel .card {
-      justify-content: flex-end;
-      max-width: none;
-      padding: 0 0 24px;
+      gap: 20px;
+      padding: 56px 0 24px;
+    }
+
+    .intel .h2 {
+      font-size: 26px;
     }
 
     .log {
-      height: 204px;
+      height: 150px;
       padding: 0 16px 16px;
     }
 

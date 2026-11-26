@@ -211,78 +211,37 @@ async function setupStage() {
   });
   $$('[data-stage]').forEach((s) => io.observe(s));
 
-  const chapterEls = $$('[data-chapter]');
-  const activate = (el: HTMLElement | null) => {
-    for (const c of chapterEls) {
-      c.classList.toggle('active', c === el);
-      const layer = $('.callouts', c);
-      if (layer) layer.hidden = c !== el;
-    }
-    stage.setHighlight(el ? el.dataset.group! : null);
-    stage.setCallouts(el ? $$('.callout', el).map((node) => ({ link: node.dataset.link!, el: node })) : []);
-    if (el) stage.setShot(el.dataset.shot!);
-  };
-
-  const scene = (shot: string) => {
-    activate(null);
-    stage.setShot(shot);
-  };
-
-  ScrollTrigger.create({ trigger: '.hero', start: 'top top', end: 'bottom top', onEnterBack: () => scene('hero') });
-  for (const el of chapterEls) {
-    ScrollTrigger.create({
-      trigger: el,
-      start: 'top 55%',
-      end: 'bottom 55%',
-      onToggle: (self) => self.isActive && activate(el),
-    });
-  }
-  ScrollTrigger.create({
-    trigger: '.chapters',
-    start: 'top 55%',
-    end: 'bottom 55%',
-    onLeave: () => activate(null),
-    onLeaveBack: () => scene('hero'),
-  });
-
-  // The recorded run takes the stage while its screen is in view, and the console follows the stage's clock.
-  const runEl = $('[data-run]');
-  if (runEl && showRun) {
+  // The recorded run plays while its screen holds the stage, and the console follows the stage's clock.
+  if (showRun) {
     stage.onRun = (time) => showRun(Math.min(time, stage.runDuration ?? time));
     stage.loadRun().catch((error) => {
       console.error(error);
       playConsoleAlone();
     });
-    // It follows the chapters at their line, and holds the stage until the solid section after it covers the canvas.
-    ScrollTrigger.create({
-      trigger: runEl,
-      start: 'top 55%',
-      end: 'bottom top',
-      onToggle: (self) => self.isActive && scene(runEl.dataset.shot!),
-    });
   }
 
-  // The other designs load when the reader gets near them, and take the stage while their screen is in view.
+  // Each screen that shows the stage sets its shot. Two such screens side by side hand over at one line. Next to a
+  // solid section, a screen holds the stage for as long as any of it shows, so the canvas never appears with another
+  // model on it. Models other than the TK1 load when the reader gets near them.
+  const screens = $$('[data-shot]');
+  const isScreen = (el: Element | null) => el?.hasAttribute('data-shot') ?? false;
   const nearby = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
         nearby.unobserve(e.target);
-        stage.load((e.target as HTMLElement).dataset.design!).catch(console.error);
+        stage.load((e.target as HTMLElement).dataset.model!).catch(console.error);
       }
     },
     { rootMargin: '200% 0px' },
   );
-  // A design hands over to the next at one line. Next to a solid section it holds the stage for as long as any of
-  // its screen shows, so the canvas never appears with another model on it.
-  const isDesign = (el: Element | null) => el?.hasAttribute('data-design') ?? false;
-  for (const el of $$('[data-design]')) {
-    nearby.observe(el);
+  for (const el of screens) {
+    if (el.dataset.model) nearby.observe(el);
     ScrollTrigger.create({
       trigger: el,
-      start: isDesign(el.previousElementSibling) ? 'top 70%' : 'top bottom',
-      end: isDesign(el.nextElementSibling) ? 'bottom 70%' : 'bottom top',
-      onToggle: (self) => self.isActive && scene(el.dataset.shot!),
+      start: isScreen(el.previousElementSibling) ? 'top 60%' : 'top bottom',
+      end: isScreen(el.nextElementSibling) ? 'bottom 60%' : 'bottom top',
+      onToggle: (self) => self.isActive && stage.setShot(el.dataset.shot!),
     });
   }
 
