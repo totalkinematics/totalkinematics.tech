@@ -219,16 +219,6 @@ async function setupStage() {
       console.error(error);
       playConsoleAlone();
     });
-    // Scrolling through the TK1's screen walks it to the table, so the run's screen opens there.
-    const walk = $('[data-walk]');
-    if (walk) {
-      ScrollTrigger.create({
-        trigger: walk,
-        start: 'top bottom',
-        end: 'bottom 60%',
-        onUpdate: (self) => stage.setWalk(self.progress),
-      });
-    }
   }
 
   // Each screen that shows the stage sets its shot. Two such screens side by side hand over at one line. Next to a

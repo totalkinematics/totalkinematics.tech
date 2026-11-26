@@ -4,7 +4,7 @@ import scene from '../../public/scene/scene.json';
 
 type Row = { kind: 'user'; text: string } | { kind: 'call'; tool: string; args: string; result: string; t0: number; t1: number };
 const rows = scene.rows as Row[];
-// The robot is at the table when its last walk ends. The TK1's screen walks it there as the reader scrolls.
+// The robot is at the table when its last walk ends. The run's screen opens there, the walk already behind it.
 const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'walk_to' ? r.t1 : 0)));
 ---
 

@@ -31,23 +31,21 @@ export interface Shot {
   shadow: number;
   /** Degrees the camera swings to either side of its azimuth, slowly. */
   swing: number;
-  /** The recorded run, if this shot shows it. On 'walk' the reader's scrolling walks the robot to the table and what
-   * it saw builds up around it; on 'table' the run plays on from there. */
-  run: false | 'walk' | 'table';
-  /** How far the camera follows the robot across the floor, from 0 (it holds the whole run) to 1. */
-  follow: number;
+  /** Whether the recorded run plays. It opens with the robot already at the table, as if it had been walking there
+   * all along, and plays the rest from there. */
+  run: boolean;
 }
 
 /** Groups drawn fainter than the rest of their model. */
 const FAINT: Record<string, number> = { wearer: 0.3 };
 
-const still = { fov: 30, shift: 0.2, back: 1.35, swing: 0, run: false as Shot['run'], follow: 0 };
+const still = { fov: 30, shift: 0.2, back: 1.35, swing: 0, run: false };
 const tk1 = { ...still, model: 'tk1', drop: 0.16, shadow: 0.42 };
 
 export const SHOTS: Record<string, Shot> = {
   hero: { ...tk1, target: [0, 0.54, 0], distance: 3.1, azimuth: 38, elevation: 7, shift: 0.17 },
-  tk1: { ...tk1, target: [0, 0.56, 0], distance: 3.3, azimuth: -50, elevation: 12, run: 'walk', follow: 1, drop: 0.5, back: 1.7 },
-  run: { ...tk1, target: [0, 0.35, 0], distance: 6, azimuth: 52, elevation: 30, shift: 0.22, swing: 14, run: 'table', follow: 0.55, drop: 0.25, back: 1.1 },
+  tk1: { ...tk1, target: [0, 0.56, 0], distance: 2.9, azimuth: 24, elevation: 9, drop: 0.5, back: 1.7 },
+  run: { ...tk1, target: [0, 0.35, 0], distance: 6, azimuth: 52, elevation: 30, shift: 0.22, swing: 14, run: true, drop: 0.25, back: 1.1 },
   hand1: { ...still, model: 'hand1', target: [0, 0.27, 0], distance: 1.5, azimuth: 28, elevation: 10, drop: 0.21, back: 1.6, shadow: 0.14 },
   glove1: { ...still, model: 'glove1', target: [0, 0.1, 0], distance: 0.72, azimuth: 50, elevation: 16, drop: 0.12, back: 1.8, shadow: 0.1 },
   dog1: { ...still, model: 'dog1', target: [0, 0.2, 0], distance: 1.9, azimuth: 50, elevation: 12, drop: 0.37, back: 2.2, shadow: 0.34 },
@@ -262,8 +260,6 @@ export class Stage {
   private current: Model | null = null;
   private run: Run | null = null;
   private shotName = 'hero';
-  /** Where the reader's scrolling has walked the robot to, in seconds of run. */
-  private walked = 0;
   private swung = 0;
   /** Called every frame the run plays, with its time in seconds and whether it has just started over. */
   onRun: (time: number, restarted: boolean) => void = () => {};
@@ -355,11 +351,6 @@ export class Stage {
     if (this.run) this.run.time = time;
   }
 
-  /** Walk the robot toward the table: 0 is where the run starts, 1 is at the table. */
-  setWalk(progress: number) {
-    this.walked = progress;
-  }
-
   /** How long the recorded run is, in seconds, once it has loaded. */
   get runDuration() {
     return this.run?.duration ?? null;
@@ -407,7 +398,10 @@ export class Stage {
     this.shot = { ...shot, target: [...shot.target] };
     this.shotName = name;
     this.swung = 0;
-    if (this.run) this.run.root.visible = shot.run !== false;
+    if (this.run) {
+      this.run.root.visible = shot.run;
+      if (shot.run) this.run.seek((this.run.time = this.run.from));
+    }
     if (!swap) return;
     this.view = { ...shot, target: [...shot.target] };
     this.view.target[1] -= this.narrow ? shot.drop : 0;
@@ -464,13 +458,7 @@ export class Stage {
 
   private tick(dt: number) {
     const run = this.shot.run ? this.run : null;
-    if (run && this.shot.run === 'walk') {
-      // The robot follows the reader's scrolling, smoothed, and never past the table.
-      const goal = this.walked * run.from;
-      run.time = this.reducedMotion ? goal : damp(run.time, goal, 3, dt);
-      run.seek(run.time);
-      this.onRun(run.time, false);
-    } else if (run && this.reducedMotion) {
+    if (run && this.reducedMotion) {
       // With motion reduced, the run is shown finished: every look, every pin, the whole path.
       run.seek((run.time = run.duration));
       this.onRun(run.time, false);
@@ -489,7 +477,7 @@ export class Stage {
     const goal = this.shot;
     if (run) {
       // The camera leans toward the robot as it crosses the floor. A narrow screen cannot hold the whole run, so it follows.
-      const follow = this.narrow ? Math.max(goal.follow, 0.85) : goal.follow;
+      const follow = this.narrow ? 0.85 : 0.55;
       goal.target[0] = THREE.MathUtils.lerp(run.target[0], run.under.x, follow);
       goal.target[2] = THREE.MathUtils.lerp(run.target[2], run.under.y, follow);
     }

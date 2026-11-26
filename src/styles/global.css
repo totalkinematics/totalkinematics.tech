@@ -241,11 +241,6 @@ button {
   max-width: 420px;
 }
 
-/* The screen the TK1 walks across, long enough for the walk to read. */
-.screen[data-walk] {
-  min-height: 280svh;
-}
-
 .facts div {
   display: flex;
   justify-content: space-between;

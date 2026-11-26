@@ -44,9 +44,7 @@ async function run(name, viewport, targets) {
 const desktop = [
   ['01-hero', null, 0],
   ['02-mission', '#mission', 0.1],
-  ['03-tk1', '#tk1', 0.2, 5000],
-  ['03b-tk1-walk', '#tk1', 1.0, 6000],
-  ['03c-tk1-table', '#tk1', 1.7, 6000],
+  ['03-tk1', '#tk1', 0.3, 4000],
   ['04-intel', '#intelligence', 0.3, 4000],
   ['05-intel-pick', '#intelligence', 0.8, 4000, 33],
   ['06-bench', '#kinebench', 0],
@@ -65,6 +63,6 @@ const desktop = [
 const only = process.env.ONLY;
 await run('desktop', { width: 1440, height: 900 }, only ? desktop.filter(([l]) => l.includes(only)) : desktop);
 if (!only) {
-  await run('mobile', { width: 390, height: 844 }, desktop.slice(0, 14));
+  await run('mobile', { width: 390, height: 844 }, desktop.slice(0, 12));
 }
 await browser.close();

@@ -76,7 +76,7 @@ export class Run {
     private data: RunData,
     buffer: ArrayBuffer,
     private robot: (THREE.Object3D | undefined)[],
-    /** Seconds into the run when the robot reaches the table. The reader scrolls it there; from here it plays. */
+    /** Seconds into the run when the robot reaches the table. The run plays from here, and starts over here. */
     readonly from: number,
   ) {
     this.root.rotation.x = -Math.PI / 2;
