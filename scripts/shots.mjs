@@ -59,6 +59,10 @@ const desktop = [
   ['16b-glove1', '#glove1', 0.3, 5200],
   ['16c-dog1', '#dog1', 0.3, 5200],
   ['17-close', '[data-close]', 0.2],
+  // Back up the page: the stage must return to the run and to the TK1.
+  ['18-up-dog1', '#dog1', 0.3, 5200],
+  ['19-up-intel-end', '#intelligence', 0.5, 5000, 42],
+  ['20-up-torso', '[data-chapter="torso"]', 0.3, 4000],
 ];
 
 const only = process.env.ONLY;

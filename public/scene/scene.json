@@ -3,10 +3,7 @@
   "repository": "robot",
   "commit": "314e36909b71b764f426b57a646d1b6d5b669c2f"
  },
- "how": "KineBench's pick-named scene of seed 11, moved 2.81 m ahead of a TK1 on legs and run in MuJoCo through the robot's MCP tools by a script, no model: it finds the bottle in each photo by its colour and takes every walk and pick position from locate's replies.",
- "limits": "The run ends with the bottle in the hand. In this simulator a held object creeps out of the closed gripper: left standing, the robot drops this bottle 15 s after the pick, and turning round and walking back takes about 36 s, so bringing the bottle back could not be recorded.",
  "instruction": "Pick up the red bottle and hold it.",
- "outcome": "holding the red bottle",
  "duration": 42.45,
  "pause": 0.5,
  "rows": [

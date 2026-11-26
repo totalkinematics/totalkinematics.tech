@@ -491,7 +491,13 @@ export class Stage {
 
   private tick(dt: number) {
     const run = this.shot.run ? this.run : null;
-    if (run) this.onRun(run.time, run.advance(this.reducedMotion ? 0 : dt));
+    if (run && this.reducedMotion) {
+      // With motion reduced, the run is shown finished: every look, every pin, the whole path.
+      run.seek((run.time = run.duration));
+      this.onRun(run.time, false);
+    } else if (run) {
+      this.onRun(run.time, run.advance(dt));
+    }
     if (this.current) {
       const time = this.current.tick(dt, this.reducedMotion, this.highlight, run !== null);
       this.floor.uniforms.uOffset.value = run ? 0 : (time * this.current.speed) % 10;

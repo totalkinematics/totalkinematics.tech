@@ -91,11 +91,9 @@ MAX_BYTES = 3_000_000
 # MuJoCo's default is to append each warning to MUJOCO_LOG.TXT in the working directory, the robot checkout.
 mujoco.set_mju_user_warning(lambda message: print(f"MuJoCo: {message}", file=sys.stderr))
 
-LIMITS = (
-    "The run ends with the bottle in the hand. In this simulator a held object creeps out of the closed gripper: "
-    "left standing, the robot drops this bottle 15 s after the pick, and turning round and walking back takes about "
-    "36 s, so bringing the bottle back could not be recorded."
-)
+# The run ends with the bottle in the hand. In this simulator a held object creeps out of the closed gripper:
+# left standing, the robot drops this bottle 15 s after the pick, and turning round and walking back takes about
+# 36 s, so bringing the bottle back could not be recorded.
 
 
 def base_pose(sim) -> np.ndarray:
@@ -438,14 +436,7 @@ def export(out: Path, sha: str, links: list[str]) -> None:
 
     scene = {
         "source": {"repository": "robot", "commit": sha},
-        "how": (
-            f"KineBench's {TASK} scene of seed {SEED}, moved {AHEAD} m ahead of a TK1 on legs and run in MuJoCo "
-            "through the robot's MCP tools by a script, no model: it finds the bottle in each photo by its colour and "
-            "takes every walk and pick position from locate's replies."
-        ),
-        "limits": LIMITS,
         "instruction": run.setup.instruction,
-        "outcome": score.detail,
         "duration": round(duration, 3),
         "pause": PAUSE,
         "rows": run.rows,
