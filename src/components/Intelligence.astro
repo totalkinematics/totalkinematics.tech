@@ -1,68 +1,87 @@
 ---
-import { session } from '../data/site';
+// The console replays one run recorded in simulation (scripts/export_scene.py). The stage plays the same run behind it.
+import scene from '../../public/scene/scene.json';
+
+type Row = { kind: 'user'; text: string } | { kind: 'call'; tool: string; args: string; result: string; t0: number; t1: number };
+const rows = scene.rows as Row[];
 ---
 
-<section class="intel solid section" id="intelligence">
-  <div class="wrap grid">
-    <div class="side">
+<section class="intel screen" id="intelligence" data-stage data-shot="run" data-run={scene.duration}>
+  <div class="wrap">
+    <div class="card">
       <h2 class="h2" data-reveal>Frontier models see through its cameras and act through its tools.</h2>
-    </div>
 
-    <div class="console" data-console data-reveal style="--d: 1">
-      <header class="bar mono">
-        <span class="lights"><i></i><i></i><i></i></span>
-        <span>tk1 · mcp</span>
-        <span class="clock tnum" data-console-clock>t+00.0 s</span>
-      </header>
-      <ol class="log mono">
-        {
-          session.map((line, i) => (
-            <li class={`row ${line.kind}`} data-row={i} data-ms={line.kind === 'call' ? line.ms : 0}>
-              {line.kind === 'user' && (
-                <p class="user">
-                  <span class="who">task</span>
-                  <span class="text">{line.text}</span>
-                </p>
-              )}
-              {line.kind === 'think' && <p class="think">{line.text}</p>}
-              {line.kind === 'call' && (
-                <>
-                  <p class="call">
-                    <span class="fn">{line.tool}</span>
-                    <span class="args">({line.args})</span>
-                    <span class="spin" aria-hidden="true" />
+      <div class="console" data-console data-reveal style="--d: 1">
+        <header class="bar mono">
+          <span class="lights"><i></i><i></i><i></i></span>
+          <span>tk1 · mcp</span>
+          <span class="clock tnum" data-console-clock>t+00.0 s</span>
+        </header>
+        <ol class="log mono">
+          {
+            rows.map((line) => (
+              <li
+                class={`row ${line.kind}`}
+                data-t0={line.kind === 'call' ? line.t0 : 0}
+                data-t1={line.kind === 'call' ? line.t1 : 0}
+              >
+                {line.kind === 'user' && (
+                  <p class="user">
+                    <span class="who">task</span>
+                    <span class="text">{line.text}</span>
                   </p>
-                  <p class="res">{line.result}</p>
-                </>
-              )}
-            </li>
-          ))
-        }
-      </ol>
+                )}
+                {line.kind === 'call' && (
+                  <>
+                    <p class="call">
+                      <span class="fn">{line.tool}</span>
+                      <span class="args">({line.args})</span>
+                      <span class="spin" aria-hidden="true" />
+                    </p>
+                    <p class="res">{line.result}</p>
+                  </>
+                )}
+              </li>
+            ))
+          }
+        </ol>
+      </div>
     </div>
   </div>
 </section>
 
 <style>
+  /* The run plays behind the card for as long as the reader stays on this screen. */
   .intel {
+    min-height: 240svh;
+    align-items: flex-start;
     border-top: 1px solid var(--line);
   }
 
-  .grid {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: var(--gutter);
-    align-items: start;
+  /* The wrap is as tall as the screen, so the card has room to stay put. */
+  .intel .wrap {
+    align-self: stretch;
   }
 
-  .side {
-    position: sticky;
-    top: 120px;
+  .intel .card {
+    top: 0;
+    max-width: 500px;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: clamp(28px, 4vw, 48px);
+    padding: 96px 0 48px;
+  }
+
+  .intel .h2 {
+    font-size: clamp(28px, 2.9vw, 44px);
   }
 
   .console {
     border: 1px solid var(--line);
-    background: var(--bg-2);
+    background: rgb(17 17 19 / 0.86);
+    backdrop-filter: blur(10px);
     border-radius: 6px;
     overflow: hidden;
     box-shadow: 0 40px 120px -40px rgb(0 0 0 / 0.8);
@@ -97,9 +116,15 @@ import { session } from '../data/site';
     opacity: 0.6;
   }
 
+  /* The newest rows sit at the bottom, and older ones leave through the top. */
   .log {
-    padding: 22px 22px 26px;
-    min-height: 560px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: 372px;
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, transparent, #000 22%);
+    padding: 0 22px 22px;
     text-transform: none;
     letter-spacing: 0.01em;
     font-size: 12px;
@@ -146,14 +171,6 @@ import { session } from '../data/site';
     text-transform: uppercase;
     letter-spacing: 0.08em;
     padding-top: 3px;
-  }
-
-  p.think {
-    color: var(--ink-3);
-    font-style: italic;
-    padding-left: 14px;
-    border-left: 1px solid var(--line-2);
-    margin: 4px 0;
   }
 
   p.call {
@@ -213,17 +230,15 @@ import { session } from '../data/site';
   }
 
   @media (max-width: 900px) {
-    .grid {
-      grid-template-columns: 1fr;
-    }
-
-    .side {
-      position: static;
+    .intel .card {
+      justify-content: flex-end;
+      max-width: none;
+      padding: 0 0 24px;
     }
 
     .log {
-      min-height: 0;
-      padding: 16px;
+      height: 204px;
+      padding: 0 16px 16px;
     }
 
     .args {

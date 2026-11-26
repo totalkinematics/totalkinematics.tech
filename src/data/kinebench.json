@@ -6,21 +6,21 @@
    "instruction": "Pick up the yellow block and hold it.",
    "success": true,
    "detail": "holding the yellow block",
-   "robotSeconds": 13.4,
+   "robotSeconds": 15.5,
    "calls": [
     {
      "tool": "stand",
-     "t": 2.7,
+     "t": 2.8,
      "reply": "Done: standing"
     },
     {
      "tool": "pick",
-     "t": 13.4,
-     "reply": "Done: holding it in the left hand"
+     "t": 15.5,
+     "reply": "Done: holding it in the left hand, about 0.14 kg"
     },
     {
      "tool": "finish",
-     "t": 13.4,
+     "t": 15.5,
      "reply": "finished"
     }
    ]
@@ -31,26 +31,26 @@
    "instruction": "Put the green bottle on the blue square pad, standing up.",
    "success": true,
    "detail": "the green bottle stands on the pad",
-   "robotSeconds": 20.1,
+   "robotSeconds": 22.4,
    "calls": [
     {
      "tool": "stand",
-     "t": 2.7,
+     "t": 2.8,
      "reply": "Done: standing"
     },
     {
      "tool": "pick",
-     "t": 13.4,
-     "reply": "Done: holding it in the right hand"
+     "t": 15.5,
+     "reply": "Done: holding it in the right hand, about 0.15 kg"
     },
     {
      "tool": "place",
-     "t": 20.1,
+     "t": 22.4,
      "reply": "Done: released it from the right hand"
     },
     {
      "tool": "finish",
-     "t": 20.1,
+     "t": 22.4,
      "reply": "finished"
     }
    ]
@@ -76,21 +76,21 @@
    "instruction": "Pick up whichever object on the table is nearest your right hand, and hold it.",
    "success": true,
    "detail": "holding the blue block",
-   "robotSeconds": 13.4,
+   "robotSeconds": 15.5,
    "calls": [
     {
      "tool": "stand",
-     "t": 2.7,
+     "t": 2.8,
      "reply": "Done: standing"
     },
     {
      "tool": "pick",
-     "t": 13.4,
-     "reply": "Done: holding it in the right hand"
+     "t": 15.5,
+     "reply": "Done: holding it in the right hand, about 0.14 kg"
     },
     {
      "tool": "finish",
-     "t": 13.4,
+     "t": 15.5,
      "reply": "finished"
     }
    ]
@@ -101,36 +101,36 @@
    "instruction": "Put each block on the pad of its own colour: the yellow block on the yellow pad and the purple block on the purple pad.",
    "success": true,
    "detail": "on their pads: yellow block, purple block",
-   "robotSeconds": 37.6,
+   "robotSeconds": 42,
    "calls": [
     {
      "tool": "stand",
-     "t": 2.7,
+     "t": 2.8,
      "reply": "Done: standing"
     },
     {
      "tool": "pick",
-     "t": 13.4,
-     "reply": "Done: holding it in the left hand"
+     "t": 15.5,
+     "reply": "Done: holding it in the left hand, about 0.14 kg"
     },
     {
      "tool": "place",
-     "t": 20.1,
+     "t": 22.4,
      "reply": "Done: released it from the left hand"
     },
     {
      "tool": "pick",
-     "t": 31.2,
-     "reply": "Done: holding it in the right hand"
+     "t": 35.5,
+     "reply": "Done: holding it in the right hand, about 0.14 kg"
     },
     {
      "tool": "place",
-     "t": 37.6,
+     "t": 42,
      "reply": "Done: released it from the right hand"
     },
     {
      "tool": "finish",
-     "t": 37.6,
+     "t": 42,
      "reply": "finished"
     }
    ]
@@ -140,22 +140,22 @@
    "seed": 0,
    "instruction": "Walk over to the orange ball and stop within half a metre of it.",
    "success": true,
-   "detail": "stopped 0.36 m from the ball's centre",
-   "robotSeconds": 7.1,
+   "detail": "stopped 0.39 m from the ball's centre",
+   "robotSeconds": 11.1,
    "calls": [
     {
      "tool": "stand",
-     "t": 2.7,
+     "t": 2.8,
      "reply": "Done: standing"
     },
     {
      "tool": "walk_to",
-     "t": 7.1,
-     "reply": "Done: walked 1.12 m by dead reckoning"
+     "t": 11.1,
+     "reply": "Done: walked 1.12 m, measured by the phone's tracking, and stands still"
     },
     {
      "tool": "finish",
-     "t": 7.1,
+     "t": 11.1,
      "reply": "finished"
     }
    ]

@@ -1,0 +1,45 @@
+---
+import type { Design } from '../data/site';
+
+interface Props {
+  design: Design;
+}
+
+const { design } = Astro.props;
+---
+
+<article class="screen" id={design.id} data-stage data-design={design.id} data-shot={design.id}>
+  <div class="wrap">
+    <div class="card">
+      <h3 class="name">{design.id}</h3>
+      <p class="what">{design.what}</p>
+      <dl class="facts mono">
+        {
+          design.facts.map((f) => (
+            <div>
+              <dt>{f.k}</dt>
+              <dd>{f.v}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </div>
+</article>
+
+<style>
+  /* Sans, because the serif's 1 reads as an l: "handl". */
+  .name {
+    font-weight: 500;
+    font-size: clamp(56px, 7vw, 112px);
+    line-height: 0.95;
+    letter-spacing: -0.03em;
+    margin-left: -0.04em;
+  }
+
+  .what {
+    margin: 24px 0 36px;
+    font-size: clamp(17px, 1.35vw, 20px);
+    color: var(--ink-2);
+  }
+</style>

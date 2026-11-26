@@ -1,0 +1,112 @@
+{
+ "source": {
+  "repository": "dog1",
+  "commit": "ae95518bddbc78bdf0d21a25949511d2d7fb23a9"
+ },
+ "how": "The firmware's trot (2 Hz) at a 500 mm/s command, run by sim/dog1_sim.py's controller on the MuJoCo model at 1 kHz. Base pose and the twelve driven joint angles are the simulator's; the two passive hinges of each leg are set from them with sim.model.passive_angles, so every five-bar is closed. Uniform travel and yaw drift are removed; the body's own surge, sway, yaw, height, pitch and roll within the stride are kept.",
+ "fps": 50,
+ "frames": 100,
+ "speed": 0.4417,
+ "links": [
+  "bl_abad",
+  "bl_crank_a",
+  "bl_crank_b",
+  "bl_distal_front",
+  "bl_distal_rear",
+  "br_abad",
+  "br_crank_a",
+  "br_crank_b",
+  "br_distal_front",
+  "br_distal_rear",
+  "fl_abad",
+  "fl_crank_a",
+  "fl_crank_b",
+  "fl_distal_front",
+  "fl_distal_rear",
+  "fr_abad",
+  "fr_crank_a",
+  "fr_crank_b",
+  "fr_distal_front",
+  "fr_distal_rear",
+  "torso"
+ ],
+ "gaitPeriod": 0.5,
+ "strides": 4,
+ "command": 0.5,
+ "joints": [
+  {
+   "name": "fl_abad",
+   "lo": -30.0,
+   "hi": 30.0
+  },
+  {
+   "name": "fl_a",
+   "lo": -60.0,
+   "hi": 60.0
+  },
+  {
+   "name": "fl_b",
+   "lo": -60.0,
+   "hi": 60.0
+  },
+  {
+   "name": "fr_abad",
+   "lo": -30.0,
+   "hi": 30.0
+  },
+  {
+   "name": "fr_a",
+   "lo": -60.0,
+   "hi": 60.0
+  },
+  {
+   "name": "fr_b",
+   "lo": -60.0,
+   "hi": 60.0
+  },
+  {
+   "name": "bl_abad",
+   "lo": -30.0,
+   "hi": 30.0
+  },
+  {
+   "name": "bl_a",
+   "lo": -60.0,
+   "hi": 60.0
+  },
+  {
+   "name": "bl_b",
+   "lo": -60.0,
+   "hi": 60.0
+  },
+  {
+   "name": "br_abad",
+   "lo": -30.0,
+   "hi": 30.0
+  },
+  {
+   "name": "br_a",
+   "lo": -60.0,
+   "hi": 60.0
+  },
+  {
+   "name": "br_b",
+   "lo": -60.0,
+   "hi": 60.0
+  }
+ ],
+ "jointLayout": "jointData Float32 [frame][joint] angle in degrees. stand Float32 [link][7], standing on the floor.",
+ "layout": "motion Float32 [frame][link][px py pz qx qy qz qw], Z up, metres.",
+ "motion": [
+  0,
+  14700
+ ],
+ "jointData": [
+  58800,
+  1200
+ ],
+ "stand": [
+  63600,
+  147
+ ]
+}

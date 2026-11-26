@@ -1,0 +1,176 @@
+{
+ "source": {
+  "repository": "glove1",
+  "commit": "c69aa46cb699cc520e0ef596ea76e577f2b89a4c",
+  "size": "M"
+ },
+ "how": "A hand pose per frame, from home to a loose fist and back on a cosine. cad/assembly.py and cad/kinematics.py place the arms, cranks and pushrods for it. Every frame passes the clash, pinch and joint-limit checks.",
+ "fps": 30,
+ "frames": 120,
+ "speed": 0.0,
+ "links": [
+  "deck",
+  "index_carriage",
+  "index_coupler",
+  "index_crank_b",
+  "index_crank_c",
+  "index_idler",
+  "index_link1",
+  "index_link2",
+  "index_rod_b",
+  "index_rod_c",
+  "index_saddle",
+  "middle_carriage",
+  "middle_coupler",
+  "middle_crank_b",
+  "middle_crank_c",
+  "middle_idler",
+  "middle_link1",
+  "middle_link2",
+  "middle_rod_b",
+  "middle_rod_c",
+  "middle_saddle",
+  "ring_carriage",
+  "ring_coupler",
+  "ring_crank_b",
+  "ring_crank_c",
+  "ring_idler",
+  "ring_link1",
+  "ring_link2",
+  "ring_rod_b",
+  "ring_rod_c",
+  "ring_saddle",
+  "thumb_carriage",
+  "thumb_ip_coupler",
+  "thumb_ip_crank",
+  "thumb_ip_link",
+  "thumb_link1",
+  "thumb_link2",
+  "thumb_saddle",
+  "wearer_index_distal",
+  "wearer_index_middle",
+  "wearer_index_proximal",
+  "wearer_middle_distal",
+  "wearer_middle_middle",
+  "wearer_middle_proximal",
+  "wearer_palm",
+  "wearer_pinky_distal",
+  "wearer_pinky_middle",
+  "wearer_pinky_proximal",
+  "wearer_ring_distal",
+  "wearer_ring_middle",
+  "wearer_ring_proximal",
+  "wearer_thumb_distal",
+  "wearer_thumb_metacarpal",
+  "wearer_thumb_proximal"
+ ],
+ "joints": [
+  {
+   "code": "G01",
+   "name": "index_abd",
+   "lo": -16.0,
+   "hi": 19.0
+  },
+  {
+   "code": "G02",
+   "name": "index_mcp",
+   "lo": -50.0,
+   "hi": 40.0
+  },
+  {
+   "code": "G03",
+   "name": "index_pip",
+   "lo": -14.0,
+   "hi": 49.0
+  },
+  {
+   "code": "G04",
+   "name": "middle_abd",
+   "lo": -13.0,
+   "hi": 13.0
+  },
+  {
+   "code": "G05",
+   "name": "middle_mcp",
+   "lo": -58.0,
+   "hi": 37.0
+  },
+  {
+   "code": "G06",
+   "name": "middle_pip",
+   "lo": -14.0,
+   "hi": 48.0
+  },
+  {
+   "code": "G07",
+   "name": "ring_abd",
+   "lo": -19.0,
+   "hi": 16.0
+  },
+  {
+   "code": "G08",
+   "name": "ring_mcp",
+   "lo": -54.0,
+   "hi": 37.0
+  },
+  {
+   "code": "G09",
+   "name": "ring_pip",
+   "lo": -13.0,
+   "hi": 52.0
+  },
+  {
+   "code": "G10",
+   "name": "thumb_yaw",
+   "lo": -29.0,
+   "hi": 17.0
+  },
+  {
+   "code": "G11",
+   "name": "thumb_shoulder",
+   "lo": -31.0,
+   "hi": 30.0
+  },
+  {
+   "code": "G12",
+   "name": "thumb_elbow",
+   "lo": -20.0,
+   "hi": 67.0
+  },
+  {
+   "code": "G13",
+   "name": "thumb_ip",
+   "lo": -13.0,
+   "hi": 73.0
+  }
+ ],
+ "handJoints": [
+  "index_abd",
+  "index_mcp",
+  "index_pip",
+  "middle_abd",
+  "middle_mcp",
+  "middle_pip",
+  "ring_abd",
+  "ring_mcp",
+  "ring_pip",
+  "thumb_opp",
+  "thumb_abd",
+  "thumb_mcp",
+  "thumb_ip"
+ ],
+ "jointLayout": "servoDeg Float32 [frame][joint], degrees from home. handDeg Float32 [frame][handJoint], degrees.",
+ "layout": "motion Float32 [frame][link][px py pz qx qy qz qw], Z up, metres.",
+ "motion": [
+  0,
+  45360
+ ],
+ "servoDeg": [
+  181440,
+  1560
+ ],
+ "handDeg": [
+  187680,
+  1560
+ ]
+}

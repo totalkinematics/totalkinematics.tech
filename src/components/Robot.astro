@@ -28,7 +28,7 @@ import { chapters, specs } from '../data/site';
   <div class="chapters" data-stage>
     {
       chapters.map((c) => (
-        <article class="chapter" data-chapter={c.id} data-shot={c.id} data-group={c.group}>
+        <article class="screen chapter" data-chapter={c.id} data-shot={c.id} data-group={c.group}>
           <div class="wrap">
             <div class="card">
               <h3 class="h2">{c.title}</h3>
@@ -145,46 +145,9 @@ import { chapters, specs } from '../data/site';
 
   }
 
-  .chapter {
-    position: relative;
-    min-height: 150svh;
-    display: flex;
-    align-items: center;
-  }
-
-  .card {
-    position: sticky;
-    top: 0;
-    max-width: 420px;
-    padding: 36px 0;
-  }
-
   .card .h2 {
     margin: 0 0 36px;
     font-size: clamp(36px, 4.2vw, 64px);
-  }
-
-  .facts div {
-    display: flex;
-    justify-content: space-between;
-    gap: 24px;
-    padding: 11px 0;
-    border-top: 1px solid var(--line);
-    text-transform: none;
-    letter-spacing: 0.01em;
-  }
-
-  .facts div:last-child {
-    border-bottom: 1px solid var(--line);
-  }
-
-  .facts dt {
-    color: var(--ink-3);
-  }
-
-  .facts dd {
-    color: var(--ink);
-    text-align: right;
   }
 
   .callouts {
@@ -261,19 +224,6 @@ import { chapters, specs } from '../data/site';
   }
 
   @media (max-width: 900px) {
-    .chapter {
-      align-items: flex-end;
-      min-height: 130svh;
-    }
-
-    .card {
-      top: auto;
-      bottom: 0;
-      max-width: none;
-      padding: 28px 0 40px;
-      background: linear-gradient(to top, var(--bg) 70%, rgb(11 11 12 / 0));
-    }
-
     .callouts {
       display: none !important;
     }

@@ -1,0 +1,397 @@
+{
+ "source": {
+  "repository": "robot",
+  "commit": "314e36909b71b764f426b57a646d1b6d5b669c2f"
+ },
+ "how": "KineBench's pick-named scene of seed 11, moved 2.81 m ahead of a TK1 on legs and run in MuJoCo through the robot's MCP tools by a script, no model: it finds the bottle in each photo by its colour and takes every walk and pick position from locate's replies.",
+ "limits": "The run ends with the bottle in the hand. In this simulator a held object creeps out of the closed gripper: left standing, the robot drops this bottle 15 s after the pick, and turning round and walking back takes about 36 s, so bringing the bottle back could not be recorded.",
+ "instruction": "Pick up the red bottle and hold it.",
+ "outcome": "holding the red bottle",
+ "duration": 42.45,
+ "pause": 0.5,
+ "rows": [
+  {
+   "kind": "user",
+   "text": "Pick up the red bottle and hold it."
+  },
+  {
+   "kind": "call",
+   "tool": "stand",
+   "args": "",
+   "result": "Done: standing",
+   "t0": 0.0,
+   "t1": 2.796
+  },
+  {
+   "kind": "call",
+   "tool": "look",
+   "args": "camera=\"depth\"",
+   "result": "image/jpeg 640 × 480",
+   "t0": 3.296,
+   "t1": 3.296
+  },
+  {
+   "kind": "call",
+   "tool": "locate",
+   "args": "u=360, v=104",
+   "result": "Done: x 2.99 m ahead, y -0.23 m left, z 0.05 m above the hips",
+   "t0": 3.796,
+   "t1": 3.896
+  },
+  {
+   "kind": "call",
+   "tool": "walk_to",
+   "args": "forward=1.99",
+   "result": "Done: walked 1.99 m, measured by the phone's tracking, and stands still",
+   "t0": 4.396,
+   "t1": 14.996
+  },
+  {
+   "kind": "call",
+   "tool": "look",
+   "args": "camera=\"depth\"",
+   "result": "image/jpeg 640 × 480",
+   "t0": 15.496,
+   "t1": 15.496
+  },
+  {
+   "kind": "call",
+   "tool": "locate",
+   "args": "u=420, v=235",
+   "result": "Done: x 1.03 m ahead, y -0.22 m left, z 0.04 m above the hips",
+   "t0": 15.996,
+   "t1": 16.096
+  },
+  {
+   "kind": "call",
+   "tool": "walk_to",
+   "args": "forward=0.85, left=0.02",
+   "result": "Done: walked 0.85 m, measured by the phone's tracking, and stands still",
+   "t0": 16.596,
+   "t1": 23.996
+  },
+  {
+   "kind": "call",
+   "tool": "point_head",
+   "args": "pan_degrees=-25, tilt_degrees=34",
+   "result": "Done: head at pan -25, tilt 34 degrees",
+   "t0": 24.496,
+   "t1": 25.596
+  },
+  {
+   "kind": "call",
+   "tool": "look",
+   "args": "camera=\"depth\"",
+   "result": "image/jpeg 640 × 480",
+   "t0": 26.096,
+   "t1": 26.096
+  },
+  {
+   "kind": "call",
+   "tool": "locate",
+   "args": "u=477, v=219",
+   "result": "Done: x 0.22 m ahead, y -0.23 m left, z 0.13 m above the hips",
+   "t0": 26.596,
+   "t1": 26.696
+  },
+  {
+   "kind": "call",
+   "tool": "locate",
+   "args": "u=482, v=182",
+   "result": "Done: x 0.25 m ahead, y -0.25 m left, z 0.14 m above the hips",
+   "t0": 27.196,
+   "t1": 27.296
+  },
+  {
+   "kind": "call",
+   "tool": "locate",
+   "args": "u=462.5, v=274",
+   "result": "Done: x 0.20 m ahead, y -0.23 m left, z 0.04 m above the hips",
+   "t0": 27.796,
+   "t1": 27.896
+  },
+  {
+   "kind": "call",
+   "tool": "pick",
+   "args": "x=0.234, y=-0.244, z=0.09, width=0.04",
+   "result": "Done: holding it in the right hand, about 0.14 kg",
+   "t0": 28.396,
+   "t1": 40.996
+  },
+  {
+   "kind": "call",
+   "tool": "show_face",
+   "args": "expression=\"happy\", text=\"Got it.\"",
+   "result": "Done: showing happy with 'Got it.'",
+   "t0": 41.496,
+   "t1": 41.496
+  }
+ ],
+ "fps": 20,
+ "frames": 850,
+ "links": [
+  "base",
+  "head",
+  "left_ankle",
+  "left_finger",
+  "left_foot",
+  "left_forearm",
+  "left_hand",
+  "left_hip_roll_link",
+  "left_hip_yaw_link",
+  "left_shin",
+  "left_shoulder_pitch_link",
+  "left_shoulder_roll_link",
+  "left_thigh",
+  "left_upper_arm",
+  "neck",
+  "right_ankle",
+  "right_finger",
+  "right_foot",
+  "right_forearm",
+  "right_hand",
+  "right_hip_roll_link",
+  "right_hip_yaw_link",
+  "right_shin",
+  "right_shoulder_pitch_link",
+  "right_shoulder_roll_link",
+  "right_thigh",
+  "right_upper_arm"
+ ],
+ "motion": [
+  928080,
+  160650
+ ],
+ "props": [
+  {
+   "name": "red bottle",
+   "shape": "cylinder",
+   "size": [
+    0.02,
+    0.1
+   ],
+   "colour": [
+    0.85,
+    0.12,
+    0.12
+   ],
+   "motion": [
+    904280,
+    5950
+   ]
+  }
+ ],
+ "fixed": [
+  {
+   "name": "table",
+   "shape": "box",
+   "size": [
+    0.4,
+    0.7,
+    0.55
+   ],
+   "colour": [
+    0.62,
+    0.52,
+    0.42
+   ],
+   "pose": [
+    3.16,
+    0.0,
+    0.275,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "purple block",
+   "shape": "box",
+   "size": [
+    0.03,
+    0.03,
+    0.06
+   ],
+   "colour": [
+    0.55,
+    0.2,
+    0.75
+   ],
+   "pose": [
+    3.08,
+    -0.1,
+    0.58,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "yellow block",
+   "shape": "box",
+   "size": [
+    0.03,
+    0.03,
+    0.06
+   ],
+   "colour": [
+    0.95,
+    0.8,
+    0.1
+   ],
+   "pose": [
+    3.09,
+    0.08,
+    0.58,
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  }
+ ],
+ "depthRange": 4.0,
+ "looks": [
+  {
+   "row": 2,
+   "t": 3.296,
+   "camera": [
+    0.0516,
+    0.0325,
+    1.0069
+   ],
+   "forward": [
+    0.9039,
+    0.0001,
+    -0.4278
+   ],
+   "points": [
+    0,
+    62280
+   ],
+   "shade": [
+    249120,
+    20760
+   ]
+  },
+  {
+   "row": 5,
+   "t": 15.496,
+   "camera": [
+    1.9832,
+    0.0427,
+    1.0082
+   ],
+   "forward": [
+    0.924,
+    -0.0163,
+    -0.382
+   ],
+   "points": [
+    269880,
+    56400
+   ],
+   "shade": [
+    495480,
+    18800
+   ]
+  },
+  {
+   "row": 9,
+   "t": 26.096,
+   "camera": [
+    2.8354,
+    0.0213,
+    0.9692
+   ],
+   "forward": [
+    0.5055,
+    -0.2359,
+    -0.83
+   ],
+   "points": [
+    514280,
+    90000
+   ],
+   "shade": [
+    874280,
+    30000
+   ]
+  }
+ ],
+ "locates": [
+  {
+   "row": 3,
+   "look": 0,
+   "t": 3.796,
+   "point": [
+    2.9873,
+    -0.2282,
+    0.5991
+   ],
+   "pixel": [
+    360.0,
+    104.0
+   ]
+  },
+  {
+   "row": 6,
+   "look": 1,
+   "t": 15.996,
+   "point": [
+    2.9818,
+    -0.224,
+    0.6059
+   ],
+   "pixel": [
+    420.0,
+    235.0
+   ]
+  },
+  {
+   "row": 10,
+   "look": 2,
+   "t": 26.596,
+   "point": [
+    2.988,
+    -0.2144,
+    0.6371
+   ],
+   "pixel": [
+    477.0,
+    219.0
+   ]
+  },
+  {
+   "row": 11,
+   "look": 2,
+   "t": 27.196,
+   "point": [
+    3.0148,
+    -0.2374,
+    0.6502
+   ],
+   "pixel": [
+    482.0,
+    182.0
+   ]
+  },
+  {
+   "row": 12,
+   "look": 2,
+   "t": 27.796,
+   "point": [
+    2.9761,
+    -0.2145,
+    0.5503
+   ],
+   "pixel": [
+    462.5,
+    274.0
+   ]
+  }
+ ],
+ "layout": "scene.bin.gz, gunzipped, little endian, [byteOffset, count]. motion Float32 [frame][link][px py pz qx qy qz qw], the world pose of each link in `links`, Z up, metres, frame f at f / fps seconds. props[].motion Float32 [frame][7], the same. fixed[].pose is one such pose. A box's size is its full x, y, z; a cylinder's is its radius and its height along its own z. looks[].points Float32 xyz, world metres; looks[].shade Uint8, one luminance per point. Rows and looks give times in seconds from the start."
+}

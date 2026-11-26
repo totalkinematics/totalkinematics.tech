@@ -8,7 +8,7 @@ interface Props {
 
 const {
   title = 'Total Kinematics',
-  description = 'Total Kinematics builds humanoid robots from the plate to the policy. KineBench measures how well frontier models generalize to robotics.',
+  description = 'Total Kinematics is a robotics research lab. We create extensible, highly applicable robotic platforms to push the frontier of physical AI.',
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
@@ -29,8 +29,8 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={new URL('/og.png', Astro.site)} />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preload" href="/tk1/tk1.json" as="fetch" crossorigin="anonymous" />
-    <link rel="preload" href="/tk1/walk.json" as="fetch" crossorigin="anonymous" />
+    <link rel="preload" href="/tk1/model.json" as="fetch" crossorigin="anonymous" />
+    <link rel="preload" href="/tk1/motion.json" as="fetch" crossorigin="anonymous" />
     <script is:inline>
       document.documentElement.classList.replace('no-js', 'js');
     </script>

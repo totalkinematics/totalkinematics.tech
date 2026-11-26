@@ -1,0 +1,46 @@
+{
+ "source": {
+  "repository": "robot",
+  "commit": "314e36909b71b764f426b57a646d1b6d5b669c2f",
+  "policy": "assets/policies/walk.onnx"
+ },
+ "how": "Trained policy at 50 Hz over the 250 Hz control loop, safety supervisor and simulated CAN actuators, in MuJoCo. The robot is held in place facing +X.",
+ "fps": 50,
+ "frames": 105,
+ "speed": 0.2769,
+ "links": [
+  "base",
+  "head",
+  "left_ankle",
+  "left_finger",
+  "left_foot",
+  "left_forearm",
+  "left_hand",
+  "left_hip_roll_link",
+  "left_hip_yaw_link",
+  "left_shin",
+  "left_shoulder_pitch_link",
+  "left_shoulder_roll_link",
+  "left_thigh",
+  "left_upper_arm",
+  "neck",
+  "right_ankle",
+  "right_finger",
+  "right_foot",
+  "right_forearm",
+  "right_hand",
+  "right_hip_roll_link",
+  "right_hip_yaw_link",
+  "right_shin",
+  "right_shoulder_pitch_link",
+  "right_shoulder_roll_link",
+  "right_thigh",
+  "right_upper_arm"
+ ],
+ "gaitPeriod": 0.7,
+ "layout": "motion Float32 [frame][link][px py pz qx qy qz qw], Z up, metres.",
+ "motion": [
+  0,
+  19845
+ ]
+}

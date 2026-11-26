@@ -2,7 +2,7 @@
 
 The Total Kinematics site. Astro, static output, with three.js for the robot.
 
-The robot on the page is the TK1's real CAD, drawn as hidden lines, walking on the trained policy. The motion was recorded in MuJoCo through the real control loop and safety supervisor. Every number on the page comes from the robot repository at the commit in `public/tk1/tk1.json`.
+The models on the page are real CAD, drawn as hidden lines. The TK1 walks on its trained policy, recorded in MuJoCo through the real control loop and safety supervisor. hand1, glove1 and dog1 move through their own repositories' kinematics and simulators. Every number on the page comes from the repository that owns it, at the commit in `public/<model>/model.json`.
 
 ## Run
 
@@ -14,20 +14,25 @@ npm run dev       # http://localhost:4321
 npm run build     # dist/
 ```
 
-## Assets from the robot repository
+## Assets from the design repositories
 
-Each generator reads a checkout of the robot repository and writes into this one. Use a clean checkout, such as `git archive HEAD`, with `cad/vendor` and `cad/.cache` copied in.
+Each model is a folder under `public/` in one format, written by `scripts/tkmodel.py`: `model.json` and `model.bin.gz` (geometry), `motion.json` and `motion.bin` (one loop of motion). An exporter runs under its design repository's own interpreter, from that repository's root, and writes into this one. `scripts/preview_model.py` draws a model folder to a PNG.
 
 | Output | Command |
 |---|---|
-| `public/tk1/` (CAD geometry, walking loop) | `cd <robot> && <robot>/.venv/bin/python <site>/scripts/export_robot.py --out <site>/public/tk1` |
-| `src/data/kinebench.json` | `python -m tkbench run --agent oracle --seeds 1` and `--agent null`, then `node scripts/kinebench.mjs <oracle.jsonl> <null.jsonl>` |
+| `public/tk1/` | `cd <robot> && <robot>/.venv/bin/python <site>/scripts/export_robot.py --out <site>/public/tk1` |
+| `public/hand1/` | `cd <hand1> && uv run python <site>/scripts/export_hand1.py --out <site>/public/hand1` |
+| `public/glove1/` | `cd <glove1> && uv run python <site>/scripts/export_glove1.py --out <site>/public/glove1` |
+| `public/dog1/` | `cd <dog1> && uv run python <site>/scripts/export_dog1.py --out <site>/public/dog1` |
+| `public/scene/` (one recorded run: console rows, link motion, depth points) | `cd <robot> && uv run --frozen python <site>/scripts/export_scene.py --out <site>/public/scene` |
+| `src/data/kinebench.json` | `cd <robot> && python -m kinebench run --agent oracle --seeds 1 --out <a>`, the same with `--agent null --out <b>`, then `node scripts/kinebench.mjs <a>/episodes.jsonl <b>/episodes.jsonl` |
 
-The exporter checks that the CAD link frames match MuJoCo's bodies to within 1 mm and that the walking loop closes. Each actuator model is exported once and placed by matrix.
+For the robot, use a clean checkout, such as `git archive HEAD`, with `cad/vendor` and `cad/.cache` copied in and the commit in a `SNAPSHOT_SHA` file. Its exporter checks that the CAD link frames match MuJoCo's bodies to within 1 mm and that the walking loop closes. Each actuator model is exported once and placed by matrix.
 
 ## Check
 
 ```sh
 npm run build && npx astro preview &
 CHROMIUM=<chrome-headless-shell> npm run shots   # screenshots of every section in shots/
+CHROMIUM=<chrome-headless-shell> node scripts/og.mjs <url>   # the link preview image, public/og.png
 ```

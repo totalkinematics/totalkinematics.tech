@@ -1,0 +1,174 @@
+{
+ "source": {
+  "repository": "hand1",
+  "commit": "1af258fc221aa6a4cd1f50fe35ffec8aa79bec03",
+  "poses": "app/presets/gestures.json open and fist"
+ },
+ "how": "Joint angles eased between the app's open and fist presets, finger by finger, and posed by cad/kinematics.py with its coupler linkages. No simulator: the hand holds still on its roll base.",
+ "fps": 30,
+ "frames": 150,
+ "speed": 0.0,
+ "links": [
+  "body",
+  "index_coupler",
+  "index_distal",
+  "index_intermediate",
+  "index_proximal",
+  "middle_coupler",
+  "middle_distal",
+  "middle_intermediate",
+  "middle_proximal",
+  "pinky_coupler",
+  "pinky_distal",
+  "pinky_intermediate",
+  "pinky_proximal",
+  "ring_coupler",
+  "ring_distal",
+  "ring_intermediate",
+  "ring_proximal",
+  "thumb_coupler",
+  "thumb_distal",
+  "thumb_metacarpal",
+  "thumb_pinion",
+  "thumb_proximal",
+  "thumb_rotor"
+ ],
+ "joints": [
+  {
+   "name": "index_mcp_abd",
+   "code": "J01",
+   "servo": "MG90S",
+   "lo": -15.0,
+   "hi": 15.0
+  },
+  {
+   "name": "index_mcp_flex",
+   "code": "J02",
+   "servo": "MG90S",
+   "lo": 0.0,
+   "hi": 90.0
+  },
+  {
+   "name": "index_pip_flex",
+   "code": "J03",
+   "servo": "MG90S",
+   "lo": 0.0,
+   "hi": 100.0
+  },
+  {
+   "name": "middle_mcp_abd",
+   "code": "J04",
+   "servo": "MG90S",
+   "lo": -10.0,
+   "hi": 10.0
+  },
+  {
+   "name": "middle_mcp_flex",
+   "code": "J05",
+   "servo": "MG90S",
+   "lo": 0.0,
+   "hi": 90.0
+  },
+  {
+   "name": "middle_pip_flex",
+   "code": "J06",
+   "servo": "MG90S",
+   "lo": 0.0,
+   "hi": 100.0
+  },
+  {
+   "name": "ring_mcp_abd",
+   "code": "J07",
+   "servo": "MG90S",
+   "lo": -15.0,
+   "hi": 15.0
+  },
+  {
+   "name": "ring_mcp_flex",
+   "code": "J08",
+   "servo": "MG90S",
+   "lo": 0.0,
+   "hi": 90.0
+  },
+  {
+   "name": "ring_pip_flex",
+   "code": "J09",
+   "servo": "MG90S",
+   "lo": 0.0,
+   "hi": 100.0
+  },
+  {
+   "name": "pinky_mcp_abd",
+   "code": "J10",
+   "servo": "MG90S",
+   "lo": -20.0,
+   "hi": 20.0
+  },
+  {
+   "name": "pinky_mcp_flex",
+   "code": "J11",
+   "servo": "MG90S",
+   "lo": 0.0,
+   "hi": 90.0
+  },
+  {
+   "name": "pinky_pip_flex",
+   "code": "J12",
+   "servo": "MG90S",
+   "lo": 0.0,
+   "hi": 100.0
+  },
+  {
+   "name": "thumb_cmc_rot",
+   "code": "J13",
+   "servo": "MG90S",
+   "lo": 0.0,
+   "hi": 90.0
+  },
+  {
+   "name": "thumb_cmc_abd",
+   "code": "J14",
+   "servo": "MG90S",
+   "lo": 0.0,
+   "hi": 60.0
+  },
+  {
+   "name": "thumb_mcp_flex",
+   "code": "J15",
+   "servo": "MG90S",
+   "lo": 0.0,
+   "hi": 80.0
+  },
+  {
+   "name": "wrist_pitch",
+   "code": "J16",
+   "servo": "MG996R",
+   "lo": -45.0,
+   "hi": 45.0
+  },
+  {
+   "name": "wrist_yaw",
+   "code": "J17",
+   "servo": "MG996R",
+   "lo": -25.0,
+   "hi": 25.0
+  },
+  {
+   "name": "forearm_roll",
+   "code": "J18",
+   "servo": "MG996R",
+   "lo": -90.0,
+   "hi": 90.0
+  }
+ ],
+ "jointLayout": "jointData Float32 [frame][joint] angle in degrees.",
+ "layout": "motion Float32 [frame][link][px py pz qx qy qz qw], Z up, metres.",
+ "motion": [
+  0,
+  24150
+ ],
+ "jointData": [
+  96600,
+  2700
+ ]
+}
