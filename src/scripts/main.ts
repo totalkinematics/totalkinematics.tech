@@ -113,16 +113,17 @@ function playConsoleAlone() {
   const section = $('[data-run]');
   if (!section || !showRun) return;
   const duration = Number(section.dataset.run);
+  const from = Number(section.dataset.from);
   if (reduced) return showRun(duration);
-  const rate = runRate(duration);
-  let time = 0;
+  const rate = runRate(duration - from);
+  let time = from;
   let last = 0;
   let playing = false;
   const step = (now: number) => {
     if (!playing) return;
     time += ((now - last) / 1000) * rate;
     last = now;
-    if (time > duration + HOLD * rate) time = 0;
+    if (time > duration + HOLD * rate) time = from;
     showRun(Math.min(time, duration));
     requestAnimationFrame(step);
   };
@@ -214,10 +215,20 @@ async function setupStage() {
   // The recorded run plays while its screen holds the stage, and the console follows the stage's clock.
   if (showRun) {
     stage.onRun = (time) => showRun(Math.min(time, stage.runDuration ?? time));
-    stage.loadRun().catch((error) => {
+    stage.loadRun(Number($('[data-run]')!.dataset.from)).catch((error) => {
       console.error(error);
       playConsoleAlone();
     });
+    // Scrolling through the TK1's screen walks it to the table, so the run's screen opens there.
+    const walk = $('[data-walk]');
+    if (walk) {
+      ScrollTrigger.create({
+        trigger: walk,
+        start: 'top bottom',
+        end: 'bottom 60%',
+        onUpdate: (self) => stage.setWalk(self.progress),
+      });
+    }
   }
 
   // Each screen that shows the stage sets its shot. Two such screens side by side hand over at one line. Next to a

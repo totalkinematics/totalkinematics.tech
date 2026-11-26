@@ -76,11 +76,13 @@ export class Run {
     private data: RunData,
     buffer: ArrayBuffer,
     private robot: (THREE.Object3D | undefined)[],
+    /** Seconds into the run when the robot reaches the table. The reader scrolls it there; from here it plays. */
+    readonly from: number,
   ) {
     this.root.rotation.x = -Math.PI / 2;
     this.root.visible = false;
     this.motion = new Float32Array(buffer, data.motion[0], data.motion[1]);
-    this.rate = runRate(data.duration);
+    this.rate = runRate(data.duration - from);
     this.base = data.links.indexOf('base');
 
     for (const look of data.looks) {
@@ -176,11 +178,11 @@ export class Run {
     return this.data.duration;
   }
 
-  /** Move run time on. Returns true when the run has just started over. */
+  /** Play on from the table. Returns true when it has just started over, which it does at the table. */
   advance(dt: number): boolean {
-    this.time += dt * this.rate;
+    this.time = Math.max(this.time, this.from) + dt * this.rate;
     const over = this.time > this.data.duration + HOLD * this.rate;
-    if (over) this.time = 0;
+    if (over) this.time = this.from;
     this.seek(this.time);
     return over;
   }

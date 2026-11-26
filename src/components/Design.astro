@@ -3,12 +3,14 @@ import type { Design } from '../data/site';
 
 interface Props {
   design: Design;
+  /** The reader walks the TK1 to the table across this screen. */
+  walk?: boolean;
 }
 
-const { design } = Astro.props;
+const { design, walk = false } = Astro.props;
 ---
 
-<article class="screen design" id={design.id} data-stage data-model={design.id} data-shot={design.id}>
+<article class="screen design" id={design.id} data-stage data-model={design.id} data-shot={design.id} data-walk={walk || undefined}>
   <div class="wrap">
     <div class="card">
       <h2 class="name">{design.name}</h2>
