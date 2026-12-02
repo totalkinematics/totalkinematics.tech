@@ -31,7 +31,7 @@ from lowlevel.safety import Mode  # noqa: E402
 from sim.world import SimRobot  # noqa: E402
 from spec.kinematics import link_transforms  # noqa: E402
 from spec.robot import CONTROL_RATE_HZ  # noqa: E402
-from tkmodel import MM, Model, pose7, tessellate, write_motion  # noqa: E402
+from tkmodel import MM, Model, heading, pose7, tessellate, turn, write_motion  # noqa: E402
 
 FPS = 50
 WALK_SPEED = 0.25
@@ -157,8 +157,8 @@ def record(links: list[str]) -> dict:
     start, end = frames[0]["base"], frames[-1]["base"]
     span = len(frames) - 1
     travel = end[:3, 3] - start[:3, 3]
-    yaw_drift = math.atan2(end[1, 0], end[0, 0]) - math.atan2(start[1, 0], start[0, 0])
-    heading = math.atan2(start[1, 0], start[0, 0])
+    yaw_drift = turn(start, end)
+    facing = heading(start)
     speed = float(np.linalg.norm(travel[:2]) / (span / FPS))
 
     def flatten(pose: np.ndarray, index: int) -> np.ndarray:
@@ -166,7 +166,7 @@ def record(links: list[str]) -> dict:
         share = index / span
         out = pose.copy()
         out[:3, 3] -= start[:3, 3] * np.array([1, 1, 0]) + travel * np.array([1, 1, 0]) * share
-        angle = -(heading + yaw_drift * share)
+        angle = -(facing + yaw_drift * share)
         c, s = math.cos(angle), math.sin(angle)
         spin = np.array([[c, -s, 0, 0], [s, c, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
         return spin @ out

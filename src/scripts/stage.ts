@@ -205,6 +205,8 @@ async function fetchBuffer(url: string, onProgress: (share: number) => void): Pr
     offset += chunk.length;
   }
   onProgress(1);
+  // Cloudflare sends the gzip file as it is. A server that adds Content-Encoding has undone it already, and the
+  // exporter never writes data that starts the way gzip does (scripts/tkmodel.py), so the first two bytes tell.
   const gzipped = out[0] === 0x1f && out[1] === 0x8b;
   if (!gzipped) return out.buffer;
   return new Response(new Blob([out]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();

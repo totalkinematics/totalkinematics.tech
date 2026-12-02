@@ -33,6 +33,7 @@ import numpy as np
 
 MM = 1000.0
 GRID = 65535
+GZIP_MAGIC = b"\x1f\x8b"
 
 
 class Blob:
@@ -42,6 +43,11 @@ class Blob:
 
     def add(self, array: np.ndarray) -> list[int]:
         data = np.ascontiguousarray(array).tobytes()
+        if self.size == 0 and data.startswith(GZIP_MAGIC):
+            # The site gunzips a file that starts the way gzip does. A server that sends the file with
+            # Content-Encoding has undone the gzip already, so the data itself must never start that way.
+            self.chunks.append(b"\0" * 4)
+            self.size = 4
         offset = self.size
         self.chunks.append(data)
         self.size += len(data)
@@ -130,6 +136,16 @@ def matrix_to_quat_xyzw(m: np.ndarray) -> np.ndarray:
 def pose7(matrix: np.ndarray) -> list[float]:
     """A 4x4 world pose in metres as [px, py, pz, qx, qy, qz, qw]."""
     return [*matrix[:3, 3], *matrix_to_quat_xyzw(matrix[:3, :3])]
+
+
+def heading(matrix: np.ndarray) -> float:
+    """Which way a 4x4 pose faces about Z, in radians from +X."""
+    return math.atan2(matrix[1, 0], matrix[0, 0])
+
+
+def turn(start: np.ndarray, end: np.ndarray) -> float:
+    """How far a 4x4 pose turned about Z from `start` to `end`, in radians, the short way round."""
+    return math.remainder(heading(end) - heading(start), math.tau)
 
 
 class Model:
