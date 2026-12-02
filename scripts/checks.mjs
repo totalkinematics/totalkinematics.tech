@@ -78,6 +78,8 @@ await check('headers', async () => {
     if (!/script-src[^;]*'sha256-/.test(headers['content-security-policy'])) return `${path}: script-src holds no hash`;
     if (headers['x-robots-tag']) return `${path} is marked ${headers['x-robots-tag']} on its own domain`;
   }
+  // Only a local server answers for any host; against the live site, ask the workers.dev copy itself.
+  if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) return;
   const copy = await head('/', 'totalkinematics-tech.example.workers.dev');
   if (copy['x-robots-tag'] !== 'noindex') return 'the workers.dev copy is not marked noindex';
 });
