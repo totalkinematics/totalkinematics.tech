@@ -1,0 +1,231 @@
+// Checks of the page's behaviour that screenshots do not show, against a running server:
+//   node scripts/checks.mjs [url]   (CHROMIUM as for shots.mjs; ONLY=name,name runs some)
+// Each prints PASS or FAIL; the exit code is 1 if any failed. Serve the build with `npx wrangler dev --local`, which
+// applies dist/_headers as Cloudflare does; `astro preview` sends no headers, so the header checks fail there.
+import { chromium } from 'playwright';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import sharp from 'sharp';
+
+const url = process.argv[2] ?? 'http://localhost:8787/';
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
+const only = process.env.ONLY?.split(',');
+let failed = 0;
+
+async function check(name, body) {
+  if (only && !only.includes(name)) return;
+  try {
+    const problem = await body();
+    if (problem) failed++;
+    console.log(`${problem ? 'FAIL' : 'PASS'} ${name}${problem ? `: ${problem}` : ''}`);
+  } catch (error) {
+    failed++;
+    console.log(`FAIL ${name}: ${error.message.split('\n')[0]}`);
+  }
+}
+
+/** A page that records errors and Content-Security-Policy violations. */
+async function open(options = {}) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, ...options });
+  page.problems = [];
+  page.on('pageerror', (e) => page.problems.push(e.message));
+  // The 404 page's own status is not a problem.
+  page.on('console', (m) => m.type() === 'error' && !/status of 404/.test(m.text()) && page.problems.push(m.text()));
+  await page.addInitScript(() =>
+    document.addEventListener('securitypolicyviolation', (e) => console.error(`CSP blocked ${e.blockedURI} (${e.effectiveDirective})`)),
+  );
+  return page;
+}
+
+async function ready(page, path = '/') {
+  await page.goto(new URL(path, url).href, { waitUntil: 'load' });
+  await page.waitForFunction(() => document.documentElement.classList.contains('stage-ready'), null, { timeout: 120000 });
+  await page.waitForTimeout(2000);
+}
+
+const scrollTo = (page, selector) => page.evaluate((s) => document.querySelector(s).scrollIntoView(), selector);
+
+/** One pixel of a screenshot, as [r, g, b]. */
+async function pixel(page, x, y) {
+  const { data } = await sharp(await page.screenshot()).extract({ left: x, top: y, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
+  return [...data.subarray(0, 3)];
+}
+
+/** A response's headers, asking with a given Host header. */
+function head(path, host) {
+  const target = new URL(path, url);
+  const request = target.protocol === 'https:' ? httpsRequest : httpRequest;
+  return new Promise((resolve, reject) => {
+    const req = request(target, { method: 'GET', headers: host ? { host } : {} }, (res) => {
+      res.resume();
+      resolve(res.headers);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+const SECURITY = ['content-security-policy', 'x-content-type-options', 'referrer-policy', 'x-frame-options', 'permissions-policy'];
+
+await check('headers', async () => {
+  for (const path of ['/', '/no-such-page', '/tk1/model.json', '/tk1/model.bin.gz']) {
+    const headers = await head(path);
+    const missing = SECURITY.filter((h) => !headers[h]);
+    if (missing.length) return `${path} has no ${missing.join(', ')}`;
+    if (!/script-src[^;]*'sha256-/.test(headers['content-security-policy'])) return `${path}: script-src holds no hash`;
+    if (headers['x-robots-tag']) return `${path} is marked ${headers['x-robots-tag']} on its own domain`;
+  }
+  const copy = await head('/', 'totalkinematics-tech.example.workers.dev');
+  if (copy['x-robots-tag'] !== 'noindex') return 'the workers.dev copy is not marked noindex';
+});
+
+await check('csp', async () => {
+  const page = await open();
+  await ready(page);
+  // Bring in every model and the recorded run, so each fetch and each shader runs under the policy.
+  for (const selector of ['#intelligence', '#kinebench', '#hand1', '#glove1', '#dog1']) {
+    await scrollTo(page, selector);
+    await page.waitForTimeout(2500);
+  }
+  const loaded = await page.evaluate(() => [...window.tkStage.models.keys()].sort().join() + (window.tkStage.runDuration ? ',run' : ''));
+  const ran = await page.evaluate(() => document.documentElement.classList.contains('js'));
+  await page.goto(new URL('/no-such-page', url).href, { waitUntil: 'load' });
+  const ran404 = await page.evaluate(() => document.documentElement.classList.contains('js'));
+  await page.close();
+  if (page.problems.length) return page.problems.slice(0, 3).join(' | ');
+  if (!ran || !ran404) return 'the inline script did not run';
+  if (loaded !== 'dog1,glove1,hand1,tk1,run') return `loaded only ${loaded}`;
+});
+
+await check('context-restored', async () => {
+  const page = await open();
+  await ready(page);
+  // Above the floor's far edge, right of the title: the stage's clear colour.
+  const before = await pixel(page, 1380, 160);
+  const lose = await page.evaluateHandle(() => window.tkStage.renderer.getContext().getExtension('WEBGL_lose_context'));
+  await page.evaluate((e) => e.loseContext(), lose);
+  await page.waitForTimeout(500);
+  await page.evaluate((e) => e.restoreContext(), lose);
+  await page.waitForTimeout(2500);
+  const after = await pixel(page, 1380, 160);
+  await page.close();
+  if (after.some((v, i) => Math.abs(v - before[i]) > 2)) return `background ${after} after the context came back, ${before} before`;
+});
+
+await check('load-retried', async () => {
+  const page = await open();
+  let tries = 0;
+  await page.route('**/hand1/model.bin.gz', (route) => (tries++ === 0 ? route.abort('internetdisconnected') : route.continue()));
+  await ready(page);
+  await scrollTo(page, '#kinebench');
+  await page.waitForTimeout(1000);
+  await scrollTo(page, '#hand1');
+  const loaded = await page
+    .waitForFunction(() => window.tkStage.models.has('hand1'), null, { timeout: 20000 })
+    .then(() => true, () => false);
+  await page.close();
+  if (!loaded) return `hand1 still missing 20 s after its first download failed (${tries} tries)`;
+});
+
+await check('drag-released', async () => {
+  const page = await open();
+  await ready(page);
+  const at = await page.evaluate(() => {
+    const r = document.querySelector('[data-drag]').getBoundingClientRect();
+    return [r.left + r.width * 0.7, r.top + r.height * 0.5];
+  });
+  const dragging = () => page.evaluate(() => document.documentElement.classList.contains('dragging'));
+  const problems = [];
+  for (const what of ['blur', 'pointercancel']) {
+    await page.mouse.move(at[0], at[1]);
+    await page.mouse.down();
+    await page.mouse.move(at[0] + 40, at[1]);
+    if (!(await dragging())) problems.push(`no drag before ${what}`);
+    await page.evaluate((w) => window.dispatchEvent(w === 'blur' ? new Event('blur') : new PointerEvent(w, { pointerType: 'mouse' })), what);
+    if (await dragging()) problems.push(`still dragging after ${what}`);
+    await page.mouse.up();
+  }
+  await page.close();
+  return problems.join(', ');
+});
+
+await check('pixel-ratio', async () => {
+  const page = await open();
+  await ready(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+  // A browser zoom changes the ratio and fires resize. Emulation fires neither resize nor the change of a
+  // resolution query (which is how the stage hears of a move to another screen), so send what a zoom sends.
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  await page.waitForTimeout(1000);
+  const [ratio, width] = await page.evaluate(() => [window.tkStage.renderer.getPixelRatio(), document.querySelector('[data-stage-canvas]').width]);
+  await page.close();
+  if (ratio !== 2 || width !== 2880) return `pixel ratio ${ratio}, canvas ${width} px wide, on a 2x screen 1440 px wide`;
+});
+
+await check('reduced-motion-idle', async () => {
+  const page = await open({ reducedMotion: 'reduce' });
+  await ready(page);
+  const frame = () => page.evaluate(() => window.tkStage.renderer.info.render.frame);
+  const idle = async () => {
+    const start = await frame();
+    await page.waitForTimeout(1500);
+    return (await frame()) - start;
+  };
+  const atTop = await idle();
+  const before = await frame();
+  await scrollTo(page, '#hand1');
+  await page.waitForFunction(() => window.tkStage.models.has('hand1'), null, { timeout: 20000 });
+  await page.waitForTimeout(1500);
+  const drawn = (await frame()) - before;
+  const atHand = await idle();
+  await page.close();
+  if (atTop || atHand) return `${atTop} frames drawn at the top and ${atHand} at hand1 in 1.5 s with nothing moving`;
+  if (!drawn) return 'nothing drawn when the shot changed to hand1';
+});
+
+await check('fetch-parallel', async () => {
+  const page = await open();
+  const times = {};
+  page.on('request', (r) => (times[new URL(r.url()).pathname] ??= {}).start = Date.now());
+  page.on('requestfinished', (r) => (times[new URL(r.url()).pathname] ??= {}).end = Date.now());
+  await page.route(/\/(hand1\/model|scene\/scene)\.json$/, async (route) => {
+    await new Promise((r) => setTimeout(r, 800));
+    await route.continue();
+  });
+  await ready(page);
+  await scrollTo(page, '#kinebench');
+  await page.waitForFunction(() => window.tkStage.models.has('hand1') && window.tkStage.runDuration, null, { timeout: 30000 });
+  await page.close();
+  const late = [['/hand1/model.json', '/hand1/model.bin.gz'], ['/scene/scene.json', '/scene/scene.bin.gz']].filter(
+    ([json, bin]) => !(times[bin]?.start < times[json]?.end),
+  );
+  if (late.length) return late.map(([json, bin]) => `${bin} waited for ${json}`).join(', ');
+});
+
+await check('shared-materials', async () => {
+  const page = await open();
+  await ready(page);
+  for (const selector of ['#kinebench', '#hand1', '#glove1', '#dog1']) {
+    await scrollTo(page, selector);
+    await page.waitForTimeout(2500);
+  }
+  const counts = await page.evaluate(() =>
+    Object.fromEntries(
+      [...window.tkStage.models].map(([name, model]) => {
+        const materials = new Set();
+        model.root.traverse((o) => o.material && materials.add(o.material));
+        return [name, materials.size];
+      }),
+    ),
+  );
+  await page.close();
+  const many = Object.entries(counts).filter(([, n]) => n > 3);
+  if (many.length) return many.map(([name, n]) => `${name} has ${n} materials`).join(', ');
+});
+
+await browser.close();
+process.exit(failed ? 1 : 0);

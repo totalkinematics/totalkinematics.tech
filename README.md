@@ -37,3 +37,13 @@ CHROMIUM=<chrome-headless-shell> npm run shots   # screenshots of every section 
 REDUCED=1 CHROMIUM=<chrome-headless-shell> npm run shots   # the same with motion reduced: nothing moves, so two runs compare pixel for pixel
 CHROMIUM=<chrome-headless-shell> node scripts/og.mjs <url>   # the link preview image, public/og.png
 ```
+
+The headers, the Content-Security-Policy among them, are in `public/_headers`. The policy allows the page's inline script by its hash, which the build writes in where `_headers` says `{inline-scripts}` (`scripts/csp.mjs`). Only Cloudflare applies them, and `wrangler dev` does the same locally, so check the page under the policy there:
+
+```sh
+npm test                                              # the build's own logic
+uv run --no-project --with numpy --with pytest pytest scripts -q   # the model format's
+npm run build && npx wrangler dev --local &           # dist/ with its headers, on :8787
+CHROMIUM=<chrome-headless-shell> node scripts/checks.mjs http://localhost:8787/   # headers and policy, a lost WebGL context, a failed download, drag, pixel ratio, frames with motion reduced
+CHROMIUM=<chrome-headless-shell> npm run shots -- http://localhost:8787/
+```
