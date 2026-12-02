@@ -9,13 +9,15 @@ Nothing is hidden, so the far side shows through. The site hides it with the tri
 from __future__ import annotations
 
 import argparse
-import gzip
-import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).parent))
+from tkmodel import Written  # noqa: E402
 
 
 def quat_matrix(q: np.ndarray) -> np.ndarray:
@@ -30,20 +32,12 @@ def quat_matrix(q: np.ndarray) -> np.ndarray:
 
 
 def world_lines(folder: Path, frame: int) -> np.ndarray:
-    manifest = json.loads((folder / "model.json").read_text())
-    geometry = gzip.decompress((folder / "model.bin.gz").read_bytes())
-    header = json.loads((folder / "motion.json").read_text())
-    offset, count = header["motion"]
-    motion = np.frombuffer((folder / "motion.bin").read_bytes(), np.float32, count, offset)
-    motion = motion.reshape(header["frames"], len(header["links"]), 7)
-    pose = dict(zip(header["links"], motion[frame % header["frames"]]))
-
-    def lines(mesh: int) -> np.ndarray:
-        offset, count = manifest["meshes"][mesh]["lines"]
-        return np.frombuffer(geometry, np.float32, count, offset).reshape(-1, 3)
+    written = Written(folder)
+    header, lines = written.header, written.lines
+    pose = dict(zip(header["links"], written.motion()[frame % header["frames"]]))
 
     out = []
-    for link in manifest["links"]:
+    for link in written.manifest["links"]:
         p = pose[link["name"]]
         world = np.eye(4)
         world[:3, :3] = quat_matrix(p[3:])

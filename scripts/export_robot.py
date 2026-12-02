@@ -6,7 +6,7 @@ Run with the robot repository's interpreter, from a checkout of that repository:
     cd <robot checkout>
     <robot>/.venv/bin/python <site>/scripts/export_robot.py --out <site>/public/tk1
 
-Writes model.json and model.bin.gz (geometry), motion.json and motion.bin (the walking loop). See tkmodel.py.
+Writes model.json and model.bin.gz (geometry), motion.json and motion.bin.gz (the walking loop). See tkmodel.py.
 """
 
 from __future__ import annotations

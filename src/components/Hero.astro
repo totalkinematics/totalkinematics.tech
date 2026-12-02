@@ -116,12 +116,13 @@
 
   .scroll {
     position: absolute;
-    left: 50%;
+    inset-inline: 0;
     bottom: 28px;
     z-index: 1;
     display: block;
+    width: max-content;
+    margin-inline: auto;
     padding: 8px;
-    transform: translateX(-50%);
   }
 
   .tick {
@@ -174,10 +175,15 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    [data-hero-in] {
+    [data-hero-in],
+    .word[data-hero-in] {
       animation: none;
       opacity: 1;
       transform: none;
+    }
+
+    .tick::after {
+      animation: none;
     }
   }
 </style>

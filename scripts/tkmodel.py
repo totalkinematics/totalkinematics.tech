@@ -2,13 +2,18 @@
 
 A model is a folder under public/ with four files:
 
-    model.json     manifest: meshes, and links that hold them
-    model.bin.gz   geometry: triangles for hiding, and the lines that get drawn
-    motion.json    one loop of motion: frame rate, link order
-    motion.bin     the loop: a pose for every link in every frame
+    model.json      manifest: meshes, and links that hold them
+    model.bin.gz    geometry: triangles for hiding, and the lines that get drawn
+    motion.json     one loop of motion: frame rate, link order
+    motion.bin.gz   the loop: a pose for every link in every frame
 
 Everything is Z up, in metres. A link is a rigid body. Its own mesh is in the link's frame, and motion moves the
 link. A part that repeats, such as a servo, is exported once and placed in a link by a matrix.
+
+A mesh is stored on a 16-bit grid over its own box, which holds a part half a metre long to 4 micrometres, and each
+number is stored as its step from the one three before it: x from x, corner from corner. Neighbouring vertices are
+close, so the steps are small and gzip packs them to less than half of what the same coordinates take as floats.
+`Written` reads a folder back the way the site does.
 
 An exporter runs under its own repository's interpreter and imports this file by path:
 
@@ -21,13 +26,13 @@ from __future__ import annotations
 import gzip
 import json
 import math
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
-from OCP.BRep import BRep_Tool
-from OCP.TopoDS import TopoDS
 
 MM = 1000.0
+GRID = 65535
 
 
 class Blob:
@@ -46,12 +51,19 @@ class Blob:
             self.size += pad
         return [offset, int(array.size)]
 
-    def write(self, path: Path) -> None:
-        path.write_bytes(b"".join(self.chunks))
-
     def write_gzip(self, path: Path) -> None:
-        """Cloudflare does not compress binary responses, so the large geometry ships gzipped."""
+        """Cloudflare does not compress binary responses, so they ship gzipped."""
         path.write_bytes(gzip.compress(b"".join(self.chunks), compresslevel=9, mtime=0))
+
+
+def steps(rows: np.ndarray, kind: type) -> np.ndarray:
+    """Each row of whole numbers as its step from the row before, wrapped into `kind`. `sums` undoes it."""
+    return np.diff(rows.astype(np.int64), axis=0, prepend=0).astype(kind)
+
+
+def sums(stepped: np.ndarray) -> np.ndarray:
+    """The rows that `steps` was given."""
+    return np.cumsum(stepped.astype(np.int64), axis=0).astype(stepped.dtype)
 
 
 def tessellate(shape, tolerance: float) -> tuple[np.ndarray, np.ndarray]:
@@ -65,6 +77,9 @@ def tessellate(shape, tolerance: float) -> tuple[np.ndarray, np.ndarray]:
 
 def seam_edges(shape) -> set:
     """Edges that close a periodic face onto itself, such as the seam of a cylinder. Drawings omit them."""
+    from OCP.BRep import BRep_Tool
+    from OCP.TopoDS import TopoDS
+
     seams = set()
     for face in shape.Faces():
         for edge in face.Edges():
@@ -129,8 +144,20 @@ class Model:
         self.instances: dict[str, list[dict]] = {}
 
     def mesh(self, vertices: np.ndarray, triangles: np.ndarray, lines: np.ndarray) -> int:
+        vertices, lines = vertices.reshape(-1, 3).astype(np.float64), lines.reshape(-1, 3).astype(np.float64)
+        points = np.concatenate([vertices, lines])
+        low = points.min(0) if len(points) else np.zeros(3)
+        span = np.maximum(points.max(0) - low, 1e-9) if len(points) else np.ones(3)
+        wide = len(vertices) > GRID + 1
         self.meshes.append(
-            {"position": self.blob.add(vertices), "index": self.blob.add(triangles), "lines": self.blob.add(lines)}
+            {
+                "low": low.tolist(),
+                "span": span.tolist(),
+                "position": self.blob.add(steps(np.round((vertices - low) / span * GRID), np.uint16)),
+                "index": self.blob.add(steps(triangles.reshape(-1, 3), np.uint32 if wide else np.uint16)),
+                "wide": wide,
+                "lines": self.blob.add(steps(np.round((lines - low) / span * GRID), np.uint16)),
+            }
         )
         return len(self.meshes) - 1
 
@@ -180,7 +207,10 @@ class Model:
         manifest = {
             "source": self.source,
             "frame": "Z up, metres. A link's mesh is in its own frame; each instance is placed by a column-major matrix.",
-            "layout": "position Float32 xyz, index Uint32 triangles, lines Float32 xyz segment pairs. [byteOffset, count].",
+            "layout": "model.bin.gz, gunzipped, little endian, [byteOffset, count]. position Uint16 xyz, index Uint16 "
+            "triangles (Uint32 where the mesh is wide), lines Uint16 xyz segment pairs. Each number is its step from "
+            "the one three before it; the running sum, wrapped to its width, is the number. A coordinate in metres is "
+            "low + number / 65535 * span.",
             "triangles": triangles,
             "segments": segments,
             "bytes": self.blob.size,
@@ -203,7 +233,7 @@ def write_motion(
     extra: dict | None = None,
     arrays: dict[str, np.ndarray] | None = None,
 ) -> None:
-    """Write motion.json and motion.bin.
+    """Write motion.json and motion.bin.gz.
 
     `motion` is [frame][link][px py pz qx qy qz qw], the world pose of every link in `links`, and it must loop:
     the frame after the last is the first. `speed` is how fast the floor moves under the model along -X, in m/s.
@@ -221,12 +251,70 @@ def write_motion(
         "speed": round(float(speed), 4),
         "links": links,
         **(extra or {}),
-        "layout": "motion Float32 [frame][link][px py pz qx qy qz qw], Z up, metres.",
+        "layout": "motion.bin.gz, gunzipped, little endian, [byteOffset, count]. motion Float32 [frame][link][px py pz "
+        "qx qy qz qw], Z up, metres.",
         "motion": blob.add(motion),
     }
     for name, array in (arrays or {}).items():
         header[name] = blob.add(np.asarray(array, np.float32))
     out.mkdir(parents=True, exist_ok=True)
-    blob.write(out / "motion.bin")
+    blob.write_gzip(out / "motion.bin.gz")
     (out / "motion.json").write_text(json.dumps(header, indent=1))
     print(f"motion: {header['frames']} frames at {fps} fps, {len(links)} links")
+
+
+class Written:
+    """A model folder read back the way the site reads it, for an exporter to check what it wrote. A file is read
+    when it is first asked for, so the geometry can be read before the motion is written."""
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+
+    @cached_property
+    def manifest(self) -> dict:
+        return json.loads((self.folder / "model.json").read_text())
+
+    @cached_property
+    def header(self) -> dict:
+        return json.loads((self.folder / "motion.json").read_text())
+
+    @cached_property
+    def geometry(self) -> bytes:
+        return gzip.decompress((self.folder / "model.bin.gz").read_bytes())
+
+    @cached_property
+    def arrays(self) -> bytes:
+        return gzip.decompress((self.folder / "motion.bin.gz").read_bytes())
+
+    def _points(self, mesh: int, key: str) -> np.ndarray:
+        entry = self.manifest["meshes"][mesh]
+        offset, count = entry[key]
+        grid = sums(np.frombuffer(self.geometry, np.uint16, count, offset).reshape(-1, 3))
+        return np.array(entry["low"]) + grid / GRID * np.array(entry["span"])
+
+    def vertices(self, mesh: int) -> np.ndarray:
+        """A mesh's triangle vertices, in metres."""
+        return self._points(mesh, "position")
+
+    def lines(self, mesh: int) -> np.ndarray:
+        """A mesh's line segments as pairs of points, in metres."""
+        return self._points(mesh, "lines")
+
+    def triangles(self, mesh: int) -> np.ndarray:
+        entry = self.manifest["meshes"][mesh]
+        offset, count = entry["index"]
+        kind = np.uint32 if entry["wide"] else np.uint16
+        return sums(np.frombuffer(self.geometry, kind, count, offset).reshape(-1, 3))
+
+    def array(self, name: str) -> np.ndarray:
+        """An array of motion.bin.gz by its name in motion.json, flat."""
+        offset, count = self.header[name]
+        return np.frombuffer(self.arrays, np.float32, count, offset)
+
+    def motion(self) -> np.ndarray:
+        """[frame][link][px py pz qx qy qz qw]."""
+        return self.array("motion").reshape(self.header["frames"], len(self.header["links"]), 7)
+
+    def sizes(self) -> str:
+        names = ("model.json", "model.bin.gz", "motion.json", "motion.bin.gz")
+        return "\n".join(f"  {name:13s} {(self.folder / name).stat().st_size:8d} bytes" for name in names)

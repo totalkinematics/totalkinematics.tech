@@ -11,6 +11,9 @@ const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = <T extends Element = HTMLElement>(s: string, el: ParentNode = document) => el.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string, el: ParentNode = document) => [...el.querySelectorAll<T>(s)];
 
+// Drawings animated in their own markup hold still too.
+if (reduced) $$<SVGSVGElement>('svg').forEach((svg) => svg.pauseAnimations());
+
 const lenis = reduced ? null : new Lenis({ lerp: 0.11, wheelMultiplier: 0.9 });
 if (lenis) {
   lenis.on('scroll', ScrollTrigger.update);
@@ -107,6 +110,8 @@ function setupConsole() {
   };
 }
 const showRun = setupConsole();
+// Until the run plays, the console stands where the run opens: the robot at the table.
+showRun?.(Number($('[data-run]')?.dataset.from));
 
 /** Without the stage, the console plays the run on its own clock. */
 function playConsoleAlone() {
@@ -147,7 +152,24 @@ function setupDeck() {
   const DWELL = 4200;
   let index = 0;
   let timer = 0;
+  let left = DWELL;
+  let since = 0;
+  // The deck waits while it is off screen, and while the reader's pointer or focus is on it.
+  const waits = new Set<string>(['screen']);
 
+  const go = () => {
+    window.clearTimeout(timer);
+    deck.classList.toggle('waiting', waits.size > 0);
+    if (waits.size || reduced) return;
+    since = performance.now();
+    timer = window.setTimeout(() => show(index + 1), left);
+  };
+  const wait = (why: string, on: boolean) => {
+    if (on === waits.has(why)) return;
+    if (!waits.size) left -= performance.now() - since;
+    on ? waits.add(why) : waits.delete(why);
+    go();
+  };
   const show = (next: number) => {
     index = (next + cards.length) % cards.length;
     cards.forEach((c, i) => c.setAttribute('aria-hidden', String(i !== index)));
@@ -155,17 +177,22 @@ function setupDeck() {
       t.setAttribute('aria-current', String(i === index));
       t.classList.toggle('done', i < index);
     });
-    window.clearTimeout(timer);
-    if (!reduced) timer = window.setTimeout(() => show(index + 1), DWELL);
+    left = DWELL;
+    go();
   };
 
-  ticks.forEach((t, i) => t.addEventListener('click', () => show(i)));
+  ticks.forEach((t, i) => t.addEventListener('click', () => i !== index && show(i)));
   deck.style.setProperty('--dwell', `${DWELL}ms`);
+  deck.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && wait('pointer', true));
+  deck.addEventListener('pointerleave', () => wait('pointer', false));
+  // A click leaves focus on its tick. Only focus the reader brought by keyboard holds the deck.
+  deck.addEventListener('focusin', (e) => (e.target as Element).matches(':focus-visible') && wait('focus', true));
+  deck.addEventListener('focusout', () => wait('focus', false));
   ScrollTrigger.create({
     trigger: deck,
     start: 'top 80%',
     end: 'bottom 20%',
-    onToggle: (self) => (self.isActive ? show(index) : window.clearTimeout(timer)),
+    onToggle: (self) => wait('screen', !self.isActive),
   });
 }
 setupDeck();
@@ -213,17 +240,11 @@ async function setupStage() {
   $$('[data-stage]').forEach((s) => io.observe(s));
 
   // The recorded run plays while its screen holds the stage, and the console follows the stage's clock.
-  if (showRun) {
-    stage.onRun = (time) => showRun(Math.min(time, stage.runDuration ?? time));
-    stage.loadRun(Number($('[data-run]')!.dataset.from)).catch((error) => {
-      console.error(error);
-      playConsoleAlone();
-    });
-  }
+  if (showRun) stage.onRun = (time) => showRun(Math.min(time, stage.runDuration ?? time));
 
   // Each screen that shows the stage sets its shot. Two such screens side by side hand over at one line. Next to a
   // solid section, a screen holds the stage for as long as any of it shows, so the canvas never appears with another
-  // model on it. Models other than the TK1 load when the reader gets near them.
+  // model on it. The recorded run and the models other than the TK1 load when the reader gets near them.
   const screens = $$('[data-shot]');
   const isScreen = (el: Element | null) => el?.hasAttribute('data-shot') ?? false;
   const nearby = new IntersectionObserver(
@@ -231,13 +252,19 @@ async function setupStage() {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
         nearby.unobserve(e.target);
-        stage.load((e.target as HTMLElement).dataset.model!).catch(console.error);
+        const { model, run, from } = (e.target as HTMLElement).dataset;
+        if (model) stage.load(model).catch(console.error);
+        if (run)
+          stage.loadRun(Number(from)).catch((error) => {
+            console.error(error);
+            playConsoleAlone();
+          });
       }
     },
     { rootMargin: '200% 0px' },
   );
   for (const el of screens) {
-    if (el.dataset.model) nearby.observe(el);
+    nearby.observe(el);
     ScrollTrigger.create({
       trigger: el,
       start: isScreen(el.previousElementSibling) ? 'top 60%' : 'top bottom',

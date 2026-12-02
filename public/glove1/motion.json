@@ -160,7 +160,7 @@
   "thumb_ip"
  ],
  "jointLayout": "servoDeg Float32 [frame][joint], degrees from home. handDeg Float32 [frame][handJoint], degrees.",
- "layout": "motion Float32 [frame][link][px py pz qx qy qz qw], Z up, metres.",
+ "layout": "motion.bin.gz, gunzipped, little endian, [byteOffset, count]. motion Float32 [frame][link][px py pz qx qy qz qw], Z up, metres.",
  "motion": [
   0,
   45360

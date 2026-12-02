@@ -6,7 +6,7 @@ Run with the glove1 repository's environment, from that repository's root:
     cd <glove1 checkout>
     uv run python <site>/scripts/export_glove1.py --out <site>/public/glove1
 
-Writes model.json, model.bin.gz, motion.json and motion.bin (scripts/tkmodel.py describes them).
+Writes model.json, model.bin.gz, motion.json and motion.bin.gz (scripts/tkmodel.py describes them).
 
 The hand leads and the glove follows, as when it is worn: each frame is a hand pose, and cad/assembly.py and
 cad/kinematics.py place the arms, cranks and pushrods for it. Every frame is checked with the repository's own
@@ -17,8 +17,6 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import gzip
-import json
 import math
 import subprocess
 import sys
@@ -36,7 +34,7 @@ from cad import check  # noqa: E402
 from cad import kinematics as K  # noqa: E402
 from cad import parameters as P  # noqa: E402
 from cad import parts  # noqa: E402
-from tkmodel import MM, Model, drawing_lines, pose7, tessellate, write_motion  # noqa: E402
+from tkmodel import MM, Model, Written, drawing_lines, pose7, tessellate, write_motion  # noqa: E402
 
 SIZE = P.SIZES[0]
 HAND = P.HANDS[SIZE]
@@ -267,19 +265,13 @@ def deck_poses(q: dict[str, float], lengths: dict[str, float]) -> dict[str, np.n
 # --- Placing the model on the site's floor ----------------------------------------------------------------------------
 def link_points(out: Path) -> dict[str, np.ndarray]:
     """Every vertex of each link, in the link's frame, read back from the model that was written."""
-    manifest = json.loads((out / "model.json").read_text())
-    geometry = gzip.decompress((out / "model.bin.gz").read_bytes())
-
-    def vertices(mesh: int) -> np.ndarray:
-        offset, count = manifest["meshes"][mesh]["position"]
-        return np.frombuffer(geometry, np.float32, count, offset).reshape(-1, 3).astype(float)
-
+    written = Written(out)
     points = {}
-    for link in manifest["links"]:
-        clouds = [vertices(link["mesh"])] if link["mesh"] is not None else []
+    for link in written.manifest["links"]:
+        clouds = [written.vertices(link["mesh"])] if link["mesh"] is not None else []
         for instance in link["instances"]:
             m = np.array(instance["matrix"]).reshape(4, 4).T
-            clouds.append(vertices(instance["mesh"]) @ m[:3, :3].T + m[:3, 3])
+            clouds.append(written.vertices(instance["mesh"]) @ m[:3, :3].T + m[:3, 3])
         points[link["name"]] = np.concatenate(clouds)
     return points
 
@@ -325,10 +317,9 @@ def quat_matrix(q: np.ndarray) -> np.ndarray:
 
 def verify(out: Path, world: np.ndarray, poses: list[dict[str, np.ndarray]], turns: list[dict[str, float]]) -> None:
     """Read the written loop back and hold it to the kinematics: frames, pushrod ends, and the seam."""
-    header = json.loads((out / "motion.json").read_text())
-    offset, count = header["motion"]
-    motion = np.frombuffer((out / "motion.bin").read_bytes(), np.float32, count, offset)
-    motion = motion.reshape(header["frames"], len(header["links"]), 7).astype(float)
+    written = Written(out)
+    header = written.header
+    motion = written.motion().astype(float)
     index = {name: k for k, name in enumerate(header["links"])}
     worst_p = worst_r = worst_rod = 0.0
     for frame, (pose, q) in enumerate(zip(poses, turns)):
@@ -362,7 +353,7 @@ def main() -> int:
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 
     links = build_model(sha).write(args.out)
-    manifest = json.loads((args.out / "model.json").read_text())
+    manifest = Written(args.out).manifest
     size = (args.out / "model.bin.gz").stat().st_size
     print(f"budget: {manifest['triangles']} of 150000 triangles, model.bin.gz {size / 1e6:.2f} of 1.5 MB")
     assert manifest["triangles"] <= 150_000 and size <= 1_500_000

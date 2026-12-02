@@ -57,9 +57,8 @@ interface Cloud {
 /** The recorded run: the robot's own motion, what its depth camera saw at each look, and the points it located. */
 export class Run {
   readonly root = new THREE.Group();
-  /** Where the camera should aim and how far back it should sit, in the stage's Y-up frame. */
+  /** Where the camera should aim, in the stage's Y-up frame: between the robot at the table and what stands on it. */
   readonly target: [number, number, number];
-  readonly distance: number;
   /** Where the robot stands now, on the floor, in the stage's frame. */
   readonly under = new THREE.Vector2();
   time = 0;
@@ -148,30 +147,20 @@ export class Run {
     // The path the base has walked, on the floor.
     const stride = data.links.length * 7;
     const path = new Float32Array(data.frames * 3);
-    let low = [Infinity, Infinity];
-    let high = [-Infinity, -Infinity];
     for (let f = 0; f < data.frames; f++) {
-      const x = this.motion[f * stride + this.base * 7];
-      const y = this.motion[f * stride + this.base * 7 + 1];
-      path.set([x, y, 0.003], f * 3);
-      low = [Math.min(low[0], x), Math.min(low[1], y)];
-      high = [Math.max(high[0], x), Math.max(high[1], y)];
-    }
-    for (const { point } of data.locates) {
-      low = [Math.min(low[0], point[0]), Math.min(low[1], point[1])];
-      high = [Math.max(high[0], point[0]), Math.max(high[1], point[1])];
+      const at = f * stride + this.base * 7;
+      path.set([this.motion[at], this.motion[at + 1], 0.003], f * 3);
     }
     this.trail = new THREE.BufferGeometry();
     this.trail.setAttribute('position', new THREE.BufferAttribute(path, 3));
     this.root.add(new THREE.Line(this.trail, new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.4 })));
 
-    // Aim past the middle, toward where the run ends: that is where the robot does the work.
+    // The work happens between where the robot stands at the table and the things it locates and the table holds.
     const last = (data.frames - 1) * stride + this.base * 7;
-    const cx = THREE.MathUtils.lerp((low[0] + high[0]) / 2, this.motion[last], 0.5);
-    const cy = THREE.MathUtils.lerp((low[1] + high[1]) / 2, this.motion[last + 1], 0.5);
-    this.target = [cx, 0.45, -cy];
-    this.distance = Math.max(high[0] - low[0], high[1] - low[1]) * 0.75 + 2.5;
-    this.seek(0);
+    const spots = [[this.motion[last], this.motion[last + 1]], ...data.locates.map((l) => l.point), ...data.fixed.map((f) => f.pose)];
+    const middle = (axis: number) => (Math.min(...spots.map((s) => s[axis])) + Math.max(...spots.map((s) => s[axis]))) / 2;
+    this.target = [middle(0), 0.45, -middle(1)];
+    this.seek(from);
   }
 
   get duration() {

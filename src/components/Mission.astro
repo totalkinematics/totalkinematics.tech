@@ -12,19 +12,21 @@ const steps = [
       We're landing a modified Berkeley Humanoid Lite first. Then we pivot to a bespoke platform.
     </p>
 
-    <ol class="path" data-reveal style="--d: 2">
+    <div class="path" data-reveal style="--d: 2">
       <span class="rail" aria-hidden="true"><span class="runner"></span></span>
-      {
-        steps.map((s) => (
-          <li>
-            <span class="dot" aria-hidden="true" />
-            <span class="when mono">{s.when}</span>
-            <span class="name">{s.name}</span>
-            <span class="what">{s.what}</span>
-          </li>
-        ))
-      }
-    </ol>
+      <ol>
+        {
+          steps.map((s) => (
+            <li>
+              <span class="dot" aria-hidden="true" />
+              <span class="when mono">{s.when}</span>
+              <span class="name">{s.name}</span>
+              <span class="what">{s.what}</span>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
   </div>
 </section>
 
@@ -57,9 +59,12 @@ const steps = [
 
   .path {
     position: relative;
+    margin-top: clamp(80px, 10vw, 140px);
+  }
+
+  ol {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    margin-top: clamp(80px, 10vw, 140px);
   }
 
   .rail {

@@ -16,7 +16,7 @@ npm run build     # dist/
 
 ## Assets from the design repositories
 
-Each model is a folder under `public/` in one format, written by `scripts/tkmodel.py`: `model.json` and `model.bin.gz` (geometry), `motion.json` and `motion.bin` (one loop of motion). An exporter runs under its design repository's own interpreter, from that repository's root, and writes into this one. `scripts/preview_model.py` draws a model folder to a PNG.
+Each model is a folder under `public/` in one format, written by `scripts/tkmodel.py`: `model.json` and `model.bin.gz` (geometry), `motion.json` and `motion.bin.gz` (one loop of motion). Geometry is stored on a 16-bit grid over each mesh's own box, as steps from one number to the next, which gzip packs to less than half the size of floats; the top of `tkmodel.py` says how. An exporter runs under its design repository's own interpreter, from that repository's root, and writes into this one. `scripts/preview_model.py` draws a model folder to a PNG.
 
 | Output | Command |
 |---|---|
@@ -34,5 +34,6 @@ For the robot, use a clean checkout, such as `git archive HEAD`, with `cad/vendo
 ```sh
 npm run build && npx astro preview &
 CHROMIUM=<chrome-headless-shell> npm run shots   # screenshots of every section in shots/
+REDUCED=1 CHROMIUM=<chrome-headless-shell> npm run shots   # the same with motion reduced: nothing moves, so two runs compare pixel for pixel
 CHROMIUM=<chrome-headless-shell> node scripts/og.mjs <url>   # the link preview image, public/og.png
 ```

@@ -6,14 +6,12 @@ Run with the hand1 repository's environment, from a checkout of that repository:
     cd <hand1 checkout>
     uv run python <site>/scripts/export_hand1.py --out <site>/public/hand1
 
-Writes model.json, model.bin.gz, motion.json and motion.bin. Reads the repository and changes nothing in it.
+Writes model.json, model.bin.gz, motion.json and motion.bin.gz. Reads the repository and changes nothing in it.
 """
 
 from __future__ import annotations
 
 import argparse
-import gzip
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -34,7 +32,7 @@ from cad import forearm as F  # noqa: E402
 from cad import kinematics as K  # noqa: E402
 from cad import parameters as P  # noqa: E402
 from cad import wrist_bay as WB  # noqa: E402
-from tkmodel import MM, Model, pose7, write_motion  # noqa: E402
+from tkmodel import MM, Model, Written, pose7, write_motion  # noqa: E402
 
 FPS = 30
 LOOP_S = 5.0
@@ -203,19 +201,11 @@ def quat_matrix(q: np.ndarray) -> np.ndarray:
     )
 
 
-class Written:
-    """The four files as the site will read them."""
-
-    def __init__(self, out: Path) -> None:
-        self.manifest = json.loads((out / "model.json").read_text())
-        self.geometry = gzip.decompress((out / "model.bin.gz").read_bytes())
-        self.header = json.loads((out / "motion.json").read_text())
-        offset, count = self.header["motion"]
-        motion = np.frombuffer((out / "motion.bin").read_bytes(), np.float32, count, offset)
-        self.motion = motion.reshape(self.header["frames"], len(self.header["links"]), 7).astype(np.float64)
+class Posed(Written):
+    """The four files as the site will read them, with each link where a frame puts it."""
 
     def pose(self, frame: int, link: str) -> np.ndarray:
-        p = self.motion[frame, self.header["links"].index(link)]
+        p = self.motion()[frame, self.header["links"].index(link)].astype(np.float64)
         m = np.eye(4)
         m[:3, :3] = quat_matrix(p[3:])
         m[:3, 3] = p[:3]
@@ -229,10 +219,8 @@ class Written:
         parts += [(i["mesh"], np.array(i["matrix"]).reshape(4, 4).T) for i in entry["instances"]]
         points = []
         for mesh, local in parts:
-            offset, count = self.manifest["meshes"][mesh]["position"]
-            v = np.frombuffer(self.geometry, np.float32, count, offset).reshape(-1, 3).astype(np.float64)
             m = world @ local
-            points.append(v @ m[:3, :3].T + m[:3, 3])
+            points.append(self.vertices(mesh) @ m[:3, :3].T + m[:3, 3])
         points = np.concatenate(points)
         return np.array([points.min(0), points.max(0)])
 
@@ -240,7 +228,7 @@ class Written:
 def check_frames(out: Path, angles: list[dict[str, float]], link_of: dict[str, str], meshes: dict[str, trimesh.Trimesh]) -> None:
     """Hold the written files to the repository's kinematics: every pose in every frame, and in spread frames
     each link's written triangles against the repository's STLs of that link, posed by cad/kinematics.py."""
-    written = Written(out)
+    written = Posed(out)
     links = written.header["links"]
     worst = 0.0
     for frame, q in enumerate(angles[:-1]):
@@ -326,9 +314,9 @@ def main() -> int:
         arrays={"jointData": np.array([[q[j.name] for j in P.JOINTS] for q in angles[:-1]])},
     )
     check_frames(args.out, angles, link_of, meshes)
-    for name in ("model.json", "model.bin.gz", "motion.json", "motion.bin"):
-        print(f"  {name:13s} {(args.out / name).stat().st_size:8d} bytes")
-    groups = {e["name"]: e["group"] for e in json.loads((args.out / "model.json").read_text())["links"]}
+    written = Written(args.out)
+    print(written.sizes())
+    groups = {e["name"]: e["group"] for e in written.manifest["links"]}
     print("links: " + ", ".join(f"{k} ({v})" for k, v in groups.items()))
     return 0
 

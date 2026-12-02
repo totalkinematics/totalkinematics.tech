@@ -38,7 +38,7 @@
   "right_upper_arm"
  ],
  "gaitPeriod": 0.7,
- "layout": "motion Float32 [frame][link][px py pz qx qy qz qw], Z up, metres.",
+ "layout": "motion.bin.gz, gunzipped, little endian, [byteOffset, count]. motion Float32 [frame][link][px py pz qx qy qz qw], Z up, metres.",
  "motion": [
   0,
   19845

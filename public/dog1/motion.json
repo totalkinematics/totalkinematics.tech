@@ -96,7 +96,7 @@
   }
  ],
  "jointLayout": "jointData Float32 [frame][joint] angle in degrees. stand Float32 [link][7], standing on the floor.",
- "layout": "motion Float32 [frame][link][px py pz qx qy qz qw], Z up, metres.",
+ "layout": "motion.bin.gz, gunzipped, little endian, [byteOffset, count]. motion Float32 [frame][link][px py pz qx qy qz qw], Z up, metres.",
  "motion": [
   0,
   14700

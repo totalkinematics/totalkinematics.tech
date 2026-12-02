@@ -3,7 +3,7 @@ import { BG, INK, place, type Range } from './ink';
 import { Run, type RunData } from './run';
 
 interface Manifest {
-  meshes: { position: Range; index: Range; lines: Range }[];
+  meshes: { low: number[]; span: number[]; position: Range; index: Range; wide: boolean; lines: Range }[];
   links: { name: string; group: string; mesh: number | null; instances: { mesh: number; matrix: number[] }[] }[];
 }
 
@@ -45,7 +45,7 @@ const tk1 = { ...still, model: 'tk1', drop: 0.16, shadow: 0.42 };
 export const SHOTS: Record<string, Shot> = {
   hero: { ...tk1, target: [0, 0.54, 0], distance: 3.1, azimuth: 38, elevation: 7, shift: 0.17 },
   tk1: { ...tk1, target: [0, 0.56, 0], distance: 2.9, azimuth: 24, elevation: 9, drop: 0.5, back: 1.7 },
-  run: { ...tk1, target: [0, 0.35, 0], distance: 6, azimuth: 52, elevation: 30, shift: 0.22, swing: 14, run: true, drop: 0.25, back: 1.1 },
+  run: { ...tk1, target: [0, 0.45, 0], distance: 3.9, azimuth: 52, elevation: 30, shift: 0.22, swing: 14, run: true, drop: 0.25, back: 1.1 },
   hand1: { ...still, model: 'hand1', target: [0, 0.27, 0], distance: 1.5, azimuth: 28, elevation: 10, drop: 0.21, back: 1.6, shadow: 0.14 },
   glove1: { ...still, model: 'glove1', target: [0, 0.1, 0], distance: 0.72, azimuth: 50, elevation: 16, drop: 0.12, back: 1.8, shadow: 0.1 },
   dog1: { ...still, model: 'dog1', target: [0, 0.2, 0], distance: 1.9, azimuth: 50, elevation: 12, drop: 0.37, back: 2.2, shadow: 0.34 },
@@ -119,6 +119,27 @@ interface Link {
   node: THREE.Object3D;
 }
 
+async function fetchJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return response.json();
+}
+
+/** Geometry is stored as steps: each number is its difference from the one three before it. The running sum, which
+ * wraps at the array's width, gives the numbers back. */
+function sums<T extends Uint16Array | Uint32Array>(steps: T): T {
+  const out = steps.slice() as T;
+  for (let i = 3; i < out.length; i++) out[i] += out[i - 3];
+  return out;
+}
+
+/** A mesh's points sit on a 16-bit grid over the mesh's own box. */
+function metres(grid: Uint16Array, low: number[], span: number[]): Float32Array {
+  const out = new Float32Array(grid.length);
+  for (let i = 0; i < grid.length; i++) out[i] = low[i % 3] + (grid[i] / 65535) * span[i % 3];
+  return out;
+}
+
 async function fetchBuffer(url: string, onProgress: (share: number) => void): Promise<ArrayBuffer> {
   const response = await fetch(url);
   if (!response.ok || !response.body) throw new Error(`${url}: ${response.status}`);
@@ -184,12 +205,14 @@ class Model {
 
   private build(manifest: Manifest, buffer: ArrayBuffer) {
     const shared = manifest.meshes.map((m) => {
+      const points = ([offset, count]: Range) => new THREE.BufferAttribute(metres(sums(new Uint16Array(buffer, offset, count)), m.low, m.span), 3);
+      const index = new (m.wide ? Uint32Array : Uint16Array)(buffer, m.index[0], m.index[1]);
       const faces = new THREE.BufferGeometry();
-      faces.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buffer, m.position[0], m.position[1]), 3));
-      faces.setIndex(new THREE.BufferAttribute(new Uint32Array(buffer, m.index[0], m.index[1]), 1));
+      faces.setAttribute('position', points(m.position));
+      faces.setIndex(new THREE.BufferAttribute(sums(index), 1));
       faces.computeVertexNormals();
       const lines = new THREE.BufferGeometry();
-      lines.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buffer, m.lines[0], m.lines[1]), 3));
+      lines.setAttribute('position', points(m.lines));
       return { faces, lines };
     });
     this.plotted = shared.map((m) => m.lines);
@@ -260,6 +283,8 @@ export class Stage {
   private current: Model | null = null;
   private run: Run | null = null;
   private shotName = 'hero';
+  /** Whether the recorded run holds the stage: its shot is set and it has loaded. */
+  private inRun = false;
   private swung = 0;
   /** Called every frame the run plays, with its time in seconds and whether it has just started over. */
   onRun: (time: number, restarted: boolean) => void = () => {};
@@ -284,6 +309,8 @@ export class Stage {
     this.resize();
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('pointermove', (e) => {
+      // A finger scrolling the page is not pointing at anything.
+      if (e.pointerType !== 'mouse') return;
       this.pointer.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
       if (this.drag.active) this.drag.azimuth = this.drag.held + (e.clientX - this.drag.x) * 0.25;
     });
@@ -317,15 +344,15 @@ export class Stage {
   private async fetchModel(name: string, onProgress: (share: number) => void) {
     const base = `/${name}`;
     const [manifest, clip] = await Promise.all([
-      fetch(`${base}/model.json`).then((r) => r.json() as Promise<Manifest>),
-      fetch(`${base}/motion.json`).then((r) => r.json() as Promise<Clip>),
+      fetchJson<Manifest>(`${base}/model.json`),
+      fetchJson<Clip>(`${base}/motion.json`),
     ]);
     let geometryShare = 0;
     let motionShare = 0;
     const report = () => onProgress(geometryShare * 0.93 + motionShare * 0.07);
     const [geometry, motion] = await Promise.all([
       fetchBuffer(`${base}/model.bin.gz`, (s) => ((geometryShare = s), report())),
-      fetchBuffer(`${base}/motion.bin`, (s) => ((motionShare = s), report())),
+      fetchBuffer(`${base}/motion.bin.gz`, (s) => ((motionShare = s), report())),
     ]);
     const model = new Model(manifest, geometry, clip, motion);
     this.models.set(name, model);
@@ -335,11 +362,10 @@ export class Stage {
 
   /** Fetch the recorded run from /scene/ and tie it to the TK1, which must be loaded. */
   async loadRun(from: number) {
-    const data = (await fetch('/scene/scene.json').then((r) => r.json())) as RunData;
+    const data = await fetchJson<RunData>('/scene/scene.json');
     const buffer = await fetchBuffer('/scene/scene.bin.gz', () => {});
     const run = new Run(data, buffer, this.models.get('tk1')!.nodes(data.links), from);
     SHOTS.run.target = run.target;
-    SHOTS.run.distance = run.distance;
     this.scene.add(run.root);
     this.run = run;
     this.sizePoints();
@@ -390,19 +416,22 @@ export class Stage {
     this.scene.add(plane);
   }
 
-  /** Aim the camera. A shot of another model swaps the model and jumps there; the same model's shots glide. */
+  /** Aim the camera. Between two shots of a model standing in one place it glides. To another model it cuts, and
+   * it cuts into and out of the recorded run, where the robot is somewhere else on the floor. */
   setShot(name: string) {
     const shot = SHOTS[name];
     if (!shot) return;
-    const swap = shot.model !== this.shot.model;
+    const inRun = shot.run && this.run !== null;
+    const cut = shot.model !== this.shot.model || inRun !== this.inRun;
     this.shot = { ...shot, target: [...shot.target] };
     this.shotName = name;
+    this.inRun = inRun;
     this.swung = 0;
     if (this.run) {
-      this.run.root.visible = shot.run;
-      if (shot.run) this.run.seek((this.run.time = this.run.from));
+      this.run.root.visible = inRun;
+      if (inRun) this.run.seek((this.run.time = this.run.from));
     }
-    if (!swap) return;
+    if (!cut) return;
     this.view = { ...shot, target: [...shot.target] };
     this.view.target[1] -= this.narrow ? shot.drop : 0;
     this.view.distance *= this.narrow ? shot.back : 1;
@@ -429,7 +458,8 @@ export class Stage {
         this.running = false;
         return;
       }
-      const dt = Math.min((now - this.last) / 1000, 0.1);
+      // A frame's time can come before the clock read that started the loop, so the first step may be negative.
+      const dt = THREE.MathUtils.clamp((now - this.last) / 1000, 0, 0.1);
       this.last = now;
       this.tick(dt);
       requestAnimationFrame(loop);
@@ -457,7 +487,7 @@ export class Stage {
   }
 
   private tick(dt: number) {
-    const run = this.shot.run ? this.run : null;
+    const run = this.inRun ? this.run : null;
     if (run && this.reducedMotion) {
       // With motion reduced, the run is shown finished: every look, every pin, the whole path.
       run.seek((run.time = run.duration));
@@ -472,27 +502,22 @@ export class Stage {
     const floor = this.floor.uniforms;
     (floor.uUnder.value as THREE.Vector2).copy(run ? run.under : ORIGIN);
     (floor.uCentre.value as THREE.Vector2).set(this.view.target[0], this.view.target[2]).multiplyScalar(run ? 1 : 0);
-    floor.uReach.value = damp(floor.uReach.value, run ? run.distance * 0.8 : 3, 2.4, dt);
 
     const goal = this.shot;
-    if (run) {
-      // The camera leans toward the robot as it crosses the floor. A narrow screen cannot hold the whole run, so it follows.
-      const follow = this.narrow ? 0.85 : 0.55;
-      goal.target[0] = THREE.MathUtils.lerp(run.target[0], run.under.x, follow);
-      goal.target[2] = THREE.MathUtils.lerp(run.target[2], run.under.y, follow);
-    }
     const v = this.view;
-    const settle = this.reducedMotion ? 1e6 : 2.4;
-    v.target[0] = damp(v.target[0], goal.target[0], settle, dt);
-    v.target[1] = damp(v.target[1], goal.target[1] - (this.narrow ? goal.drop : 0), settle, dt);
-    v.target[2] = damp(v.target[2], goal.target[2], settle, dt);
-    v.distance = damp(v.distance, goal.distance * (this.narrow ? goal.back : 1), settle, dt);
-    v.azimuth = damp(v.azimuth, goal.azimuth, settle, dt);
-    v.elevation = damp(v.elevation, goal.elevation, settle, dt);
-    v.fov = damp(v.fov, goal.fov, settle, dt);
-    v.shift = damp(v.shift, goal.shift, settle, dt);
-    v.shadow = damp(v.shadow, goal.shadow, settle, dt);
-    this.floor.uniforms.uShadow.value = v.shadow;
+    // With motion reduced the camera is where the shot puts it, with no glide.
+    const settle = (current: number, target: number) => (this.reducedMotion ? target : damp(current, target, 2.4, dt));
+    v.target[0] = settle(v.target[0], goal.target[0]);
+    v.target[1] = settle(v.target[1], goal.target[1] - (this.narrow ? goal.drop : 0));
+    v.target[2] = settle(v.target[2], goal.target[2]);
+    v.distance = settle(v.distance, goal.distance * (this.narrow ? goal.back : 1));
+    v.azimuth = settle(v.azimuth, goal.azimuth);
+    v.elevation = settle(v.elevation, goal.elevation);
+    v.fov = settle(v.fov, goal.fov);
+    v.shift = settle(v.shift, goal.shift);
+    v.shadow = settle(v.shadow, goal.shadow);
+    floor.uShadow.value = v.shadow;
+    floor.uReach.value = settle(floor.uReach.value, run ? 3.8 : 3);
     if (!this.drag.active) this.drag.azimuth = damp(this.drag.azimuth, 0, 0.6, dt);
     this.pointerDamped.x = damp(this.pointerDamped.x, this.pointer.x, 3, dt);
     this.pointerDamped.y = damp(this.pointerDamped.y, this.pointer.y, 3, dt);

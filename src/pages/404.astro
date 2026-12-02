@@ -1,0 +1,35 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Lockup from '../components/Lockup.astro';
+---
+
+<Layout title="404 · Total Kinematics">
+  <meta slot="head" name="robots" content="noindex" />
+  <main>
+    <a href="/" aria-label="Total Kinematics, home">
+      <Lockup variant="mark" class="mark" stroke={14} />
+    </a>
+    <p class="mono">404</p>
+  </main>
+</Layout>
+
+<style>
+  main {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 44px;
+  }
+
+  main :global(.mark) {
+    width: clamp(96px, 11vw, 160px);
+    height: auto;
+    overflow: visible;
+  }
+
+  p {
+    color: var(--ink-3);
+  }
+</style>

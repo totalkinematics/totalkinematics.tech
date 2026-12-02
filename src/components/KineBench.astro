@@ -40,8 +40,8 @@ const steps = [
       }
     </ol>
 
-    <figure class="deck" data-deck data-reveal>
-      <div class="cards" aria-live="polite">
+    <figure class="deck waiting" data-deck data-reveal>
+      <div class="cards">
         {
           tasks.map((t, i) => (
             <div class="card" data-card={i} aria-hidden={i === 0 ? 'false' : 'true'}>
@@ -226,8 +226,20 @@ const steps = [
     animation: fill var(--dwell, 4.2s) linear forwards;
   }
 
+  .deck:global(.waiting) .ticks span::after {
+    animation-play-state: paused;
+  }
+
   @keyframes fill {
     to {
+      transform: scaleX(1);
+    }
+  }
+
+  /* With motion reduced the deck does not turn by itself: the bar shows which task is up. */
+  @media (prefers-reduced-motion: reduce) {
+    .ticks button[aria-current='true'] span::after {
+      animation: none;
       transform: scaleX(1);
     }
   }

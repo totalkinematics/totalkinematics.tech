@@ -5,7 +5,7 @@ Run with the dog1 repository's environment, from that repository's root:
     cd <dog1 checkout>
     uv run python <site>/scripts/export_dog1.py --out <site>/public/dog1
 
-Writes model.json and model.bin.gz (geometry), motion.json and motion.bin (the trot loop and a standing pose).
+Writes model.json and model.bin.gz (geometry), motion.json and motion.bin.gz (the trot loop and a standing pose).
 
 dog1 has no assembly module, so this file places each part from the stations in cad/parameters.py and the
 builders' own layout functions, and then checks the result against the repository: the envelopes its clash checks
@@ -23,8 +23,6 @@ recorded crank angles with sim.model.passive_angles, which closes the five-bar e
 from __future__ import annotations
 
 import argparse
-import gzip
-import json
 import math
 import subprocess
 import sys
@@ -39,7 +37,7 @@ from OCP.BRepBndLib import BRepBndLib
 sys.path.insert(0, str(Path.cwd()))
 sys.path.insert(0, str(Path(__file__).parent))
 
-from tkmodel import MM, Model, drawing_lines, pose7, tessellate, write_motion  # noqa: E402
+from tkmodel import MM, Model, Written, drawing_lines, pose7, tessellate, write_motion  # noqa: E402
 
 from cad import build_battery, build_capstan, build_carrier, build_chassis, build_ebox, build_hip, build_leg  # noqa: E402
 from cad import check_motor_clearance  # noqa: E402
@@ -683,17 +681,11 @@ def check_motion(motion: np.ndarray, links: list[str], pins: dict, joints: np.nd
 # ----------------------------------------------------------------------------------------------------------
 def check_output(out: Path) -> None:
     """Read the four files back and report the box of every triangle vertex, standing and over the loop."""
-    manifest = json.loads((out / "model.json").read_text())
-    geometry = gzip.decompress((out / "model.bin.gz").read_bytes())
-    header = json.loads((out / "motion.json").read_text())
-    raw = (out / "motion.bin").read_bytes()
-    motion = np.frombuffer(raw, np.float32, header["motion"][1], header["motion"][0]).reshape(header["frames"], -1, 7)
-    stand = np.frombuffer(raw, np.float32, header["stand"][1], header["stand"][0]).reshape(-1, 7)
+    written = Written(out)
+    manifest, header, vertices = written.manifest, written.header, written.vertices
+    motion = written.motion()
+    stand = written.array("stand").reshape(-1, 7)
     assert header["links"] == [link["name"] for link in manifest["links"]]
-
-    def vertices(mesh: int) -> np.ndarray:
-        offset, count = manifest["meshes"][mesh]["position"]
-        return np.frombuffer(geometry, np.float32, count, offset).reshape(-1, 3).astype(float)
 
     def extent(rows: np.ndarray) -> np.ndarray:
         low, high = np.full(3, math.inf), np.full(3, -math.inf)
@@ -715,8 +707,7 @@ def check_output(out: Path) -> None:
           f"size {(standing[1] - standing[0]).round(4)} m")
     print(f"loop box:     min {loop[0].round(4)}, max {loop[1].round(4)} m")
     print(f"budget: {manifest['triangles']} triangles of 150000, model.bin.gz {size / 1e6:.3f} MB of 1.5")
-    for name in ("model.json", "model.bin.gz", "motion.json", "motion.bin"):
-        print(f"  {name:13s} {(out / name).stat().st_size:8d} bytes")
+    print(written.sizes())
     print("links: " + ", ".join(f"{link['name']} ({link['group']})" for link in manifest["links"]))
     assert manifest["triangles"] <= 150_000 and size <= 1_500_000, "over the budget"
     assert -SINK_MAX < standing[0, 2] < 0.5e-3 and -SINK_MAX < loop[0, 2] < 0.5e-3, "the model does not rest on the floor"

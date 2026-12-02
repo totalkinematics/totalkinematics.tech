@@ -1,5 +1,6 @@
 // Screenshots of every section from a running server: node scripts/shots.mjs [url] [outDir]
 // Uses Playwright's Chromium with SwiftShader so WebGL renders headless.
+// REDUCED=1 asks for reduced motion: every model holds still, so two runs can be compared pixel for pixel.
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
@@ -13,7 +14,7 @@ const browser = await chromium.launch({
 });
 
 async function run(name, viewport, targets) {
-  const page = await browser.newPage({ viewport, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport, deviceScaleFactor: 1, reducedMotion: process.env.REDUCED ? 'reduce' : 'no-preference' });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -30,6 +31,7 @@ async function run(name, viewport, targets) {
       [selector, offset],
     );
     if (runTime !== null) {
+      await page.waitForFunction(() => window.tkStage?.runDuration != null, null, { timeout: 120000 });
       await page.waitForTimeout(1500);
       await page.evaluate((t) => window.tkStage?.seekRun(t), runTime);
     }
