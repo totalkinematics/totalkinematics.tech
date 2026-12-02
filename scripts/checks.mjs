@@ -102,6 +102,32 @@ await check('csp', async () => {
   if (loaded !== 'dog1,glove1,hand1,tk1,run') return `loaded only ${loaded}`;
 });
 
+await check('cloudflare-beacon', async () => {
+  // Cloudflare's edge adds its Web Analytics beacon to the page for browsers (curl never sees it): a module script
+  // from static.cloudflareinsights.com that posts to /cdn-cgi/rum. wrangler dev adds nothing, so put the tag in as
+  // the edge does and answer for Cloudflare. Against the live site the csp check sees the real one.
+  if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) return;
+  const page = await open();
+  await page.route(url, async (route) => {
+    const response = await route.fetch();
+    const tag = '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/check" crossorigin="anonymous"></script>';
+    await route.fulfill({ response, body: (await response.text()).replace('</body>', `${tag}</body>`) });
+  });
+  await page.route('https://static.cloudflareinsights.com/**', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      headers: { 'access-control-allow-origin': '*' },
+      body: "fetch('/cdn-cgi/rum', { method: 'POST', body: '{}' }).then(() => (window.beaconSent = true));",
+    }),
+  );
+  await page.route('**/cdn-cgi/rum', (route) => route.fulfill({ status: 204 }));
+  await ready(page);
+  const sent = await page.waitForFunction(() => window.beaconSent, null, { timeout: 10000 }).then(() => true, () => false);
+  await page.close();
+  if (page.problems.length) return page.problems.slice(0, 2).join(' | ');
+  if (!sent) return "Cloudflare's analytics beacon did not report";
+});
+
 await check('context-restored', async () => {
   const page = await open();
   await ready(page);
