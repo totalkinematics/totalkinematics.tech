@@ -244,7 +244,8 @@ async function setupStage() {
 
   // Each screen that shows the stage sets its shot. Two such screens side by side hand over at one line. Next to a
   // solid section, a screen holds the stage for as long as any of it shows, so the canvas never appears with another
-  // model on it. The recorded run and the models other than the tk1 load when the reader gets near them.
+  // model on it. The run's screen takes the stage as soon as any of it shows, and brings its shot in with the scroll.
+  // The recorded run and the models other than the tk1 load when the reader gets near them.
   const screens = $$('[data-shot]');
   const isScreen = (el: Element | null) => el?.hasAttribute('data-shot') ?? false;
   const nearby = new IntersectionObserver(
@@ -263,14 +264,19 @@ async function setupStage() {
     },
     { rootMargin: '200% 0px' },
   );
+  const hasRun = (el: Element | null) => el?.hasAttribute('data-run') ?? false;
   for (const el of screens) {
     nearby.observe(el);
+    const [before, after] = [el.previousElementSibling, el.nextElementSibling];
     ScrollTrigger.create({
       trigger: el,
-      start: isScreen(el.previousElementSibling) ? 'top 60%' : 'top bottom',
-      end: isScreen(el.nextElementSibling) ? 'bottom 60%' : 'bottom top',
+      start: !isScreen(before) || hasRun(el) ? 'top bottom' : 'top 60%',
+      end: !isScreen(after) ? 'bottom top' : hasRun(after) ? 'bottom bottom' : 'bottom 60%',
       onToggle: (self) => self.isActive && stage.setShot(el.dataset.shot!),
     });
+    if (!hasRun(el)) continue;
+    const arrive = (self: ScrollTrigger) => stage.arrive(self.progress);
+    ScrollTrigger.create({ trigger: el, start: 'top bottom', end: 'top 25%', onUpdate: arrive, onRefresh: arrive });
   }
 
   stage.start();

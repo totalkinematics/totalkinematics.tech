@@ -20,16 +20,29 @@ const SWEEP = 1.4;
 const COOL = 4;
 /** Width of one depth point, in metres. */
 const POINT = 0.007;
+/** A point this far above the floor, in metres, is on something that stands on it. */
+const STANDS = 0.02;
+/** How hard what comes up is thrown: 0 would bring it to rest with no overshoot. */
+const THROW = 1.2;
+/** What comes up out of the floor is cut off at it. */
+const FLOOR = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)];
 
 const cloudVertex = /* glsl */ `
   attribute float shade;
   uniform float uSize;
+  uniform float uSunk;
+  uniform float uUp;
   varying float vShade;
+  varying float vShown;
   void main() {
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    // A point on something that stands on the floor comes up with it. A point on the floor fades in where it lies.
+    float stands = step(${STANDS}, position.z);
+    float z = position.z - uSunk * stands;
+    vec4 mv = modelViewMatrix * vec4(position.xy, z, 1.0);
     // The floor is most of what a look returns. It is drawn faint, so what stands on it shows.
     vShade = (0.28 + 0.72 * shade) * mix(0.3, 1.0, smoothstep(0.015, 0.06, position.z));
-    gl_Position = projectionMatrix * mv;
+    vShown = mix(uUp, 1.0, stands);
+    gl_Position = z < 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
     gl_PointSize = clamp(uSize / -mv.z, 1.0, 3.0);
   }
 `;
@@ -40,9 +53,10 @@ const cloudFragment = /* glsl */ `
   uniform float uFresh;
   uniform float uAlpha;
   varying float vShade;
+  varying float vShown;
   void main() {
     vec3 color = mix(uInk, uSignal, uFresh) * vShade;
-    gl_FragColor = vec4(color, uAlpha);
+    gl_FragColor = vec4(color, uAlpha * vShown);
     #include <colorspace_fragment>
   }
 `;
@@ -54,9 +68,20 @@ interface Cloud {
   count: number;
 }
 
-/** The recorded run: the robot's own motion, what its depth camera saw at each look, and the points it located. */
+/** The recorded run: the robot's own motion, what its depth camera saw at each look, and the points it located.
+ * Everything is placed from where the robot stands at the table, which is where the walking robot stands on the
+ * stage, so the table can come to the robot. */
 export class Run {
   readonly root = new THREE.Group();
+  /** The run's own frame, moved so the robot at the table is at the stage's middle. */
+  private world = new THREE.Group();
+  /** What comes up out of the floor: the table, what is on it, and the pins. */
+  private riser = new THREE.Group();
+  /** How tall the tallest of it is, in metres. */
+  private height: number;
+  /** The edges of what stands still, and where it meets the floor. They show only while it comes up. */
+  private outline = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0, clippingPlanes: FLOOR });
+  private path = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.4 });
   /** Where the camera should aim, in the stage's Y-up frame: between the robot at the table and what stands on it. */
   readonly target: [number, number, number];
   /** Where the robot stands now, on the floor, in the stage's frame. */
@@ -83,6 +108,12 @@ export class Run {
     this.motion = new Float32Array(buffer, data.motion[0], data.motion[1]);
     this.rate = runRate(data.duration - from);
     this.base = data.links.indexOf('base');
+    const stride = data.links.length * 7;
+    const table = Math.min(Math.round(from * data.fps), data.frames - 1) * stride + this.base * 7;
+    const [x, y] = [this.motion[table], this.motion[table + 1]];
+    this.world.position.set(-x, -y, 0);
+    this.world.add(this.riser);
+    this.root.add(this.world);
 
     for (const look of data.looks) {
       const geometry = new THREE.BufferGeometry();
@@ -97,13 +128,15 @@ export class Run {
           uSignal: { value: SIGNAL },
           uFresh: { value: 0 },
           uAlpha: { value: 0 },
+          uSunk: { value: 0 },
+          uUp: { value: 1 },
         },
         transparent: true,
         depthWrite: false,
       });
       const points = new THREE.Points(geometry, material);
       points.frustumCulled = false;
-      this.root.add(points);
+      this.world.add(points);
       this.clouds.push({ t: look.t, geometry, material, count: look.points[1] / 3 });
     }
 
@@ -114,38 +147,54 @@ export class Run {
       }),
     );
     const stem = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 0.24)]);
-    const signal = new THREE.LineBasicMaterial({ color: SIGNAL });
+    const signal = new THREE.LineBasicMaterial({ color: SIGNAL, clippingPlanes: FLOOR });
     for (const locate of data.locates) {
       const node = new THREE.Group();
       node.position.fromArray(locate.point);
       node.add(new THREE.Line(ring, signal), new THREE.Line(stem, signal));
       node.visible = false;
-      this.root.add(node);
+      this.riser.add(node);
       this.pins.push({ t: locate.t, node });
     }
 
-    const hide = new THREE.MeshBasicMaterial({ color: BG, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-    const edge = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.82 });
+    const hide = new THREE.MeshBasicMaterial({
+      color: BG,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+      clippingPlanes: FLOOR,
+    });
+    const edge = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.82, clippingPlanes: FLOOR });
     for (const prop of data.props) {
       const solid = propGeometry(prop.shape, prop.size);
       const node = new THREE.Group();
       node.add(new THREE.Mesh(solid, hide), new THREE.LineSegments(new THREE.EdgesGeometry(solid, 30), edge));
-      this.root.add(node);
+      this.riser.add(node);
       this.props.push({ node, motion: new Float32Array(buffer, prop.motion[0], prop.motion[1]) });
     }
-    // What stands still hides the points behind it, and is itself seen only as points.
-    const unseen = new THREE.MeshBasicMaterial({ color: BG });
+    // What stands still hides the points behind it, and is itself seen only as points. Its edges show while it
+    // comes up, with the mark it leaves where it comes through the floor.
+    const unseen = new THREE.MeshBasicMaterial({ color: BG, clippingPlanes: FLOOR });
     for (const thing of data.fixed) {
-      const mesh = new THREE.Mesh(propGeometry(thing.shape, thing.size).scale(0.985, 0.985, 0.985), unseen);
-      mesh.position.fromArray(thing.pose);
-      mesh.quaternion.fromArray(thing.pose, 3);
-      this.root.add(mesh);
+      const solid = propGeometry(thing.shape, thing.size);
+      const node = new THREE.Group();
+      node.position.fromArray(thing.pose);
+      node.quaternion.fromArray(thing.pose, 3);
+      node.add(new THREE.Mesh(solid.clone().scale(0.985, 0.985, 0.985), unseen), new THREE.LineSegments(new THREE.EdgesGeometry(solid, 30), this.outline));
+      this.riser.add(node);
+      const height = thing.size[thing.shape === 'cylinder' ? 1 : 2];
+      if (thing.pose[2] - height / 2 > STANDS) continue;
+      const mark = new THREE.LineSegments(new THREE.EdgesGeometry(solid.clone().scale(1, 1, 0), 30), this.outline);
+      mark.position.set(thing.pose[0], thing.pose[1], 0.003);
+      mark.quaternion.copy(node.quaternion);
+      this.world.add(mark);
     }
+    const tops = [...data.locates.map((l) => l.point[2] + 0.24), ...data.fixed.map((f) => f.pose[2] + Math.max(...f.size))];
+    this.height = Math.max(...tops) + 0.05;
     // A moving thing is drawn once the robot has located something: until then it has only been seen.
     this.found = Math.min(...data.locates.map((l) => l.t), data.duration);
 
     // The path the base has walked, on the floor.
-    const stride = data.links.length * 7;
     const path = new Float32Array(data.frames * 3);
     for (let f = 0; f < data.frames; f++) {
       const at = f * stride + this.base * 7;
@@ -153,13 +202,18 @@ export class Run {
     }
     this.trail = new THREE.BufferGeometry();
     this.trail.setAttribute('position', new THREE.BufferAttribute(path, 3));
-    this.root.add(new THREE.Line(this.trail, new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.4 })));
+    this.world.add(new THREE.Line(this.trail, this.path));
 
     // The work happens between where the robot stands at the table and the things it locates and the table holds.
     const last = (data.frames - 1) * stride + this.base * 7;
     const spots = [[this.motion[last], this.motion[last + 1]], ...data.locates.map((l) => l.point), ...data.fixed.map((f) => f.pose)];
     const middle = (axis: number) => (Math.min(...spots.map((s) => s[axis])) + Math.max(...spots.map((s) => s[axis]))) / 2;
-    this.target = [middle(0), 0.45, -middle(1)];
+    this.target = [middle(0) - x, 0.45, -(middle(1) - y)];
+    // The robot's links are the stage's own, outside this frame: its motion moves to the table instead.
+    for (let i = 0; i < this.motion.length; i += 7) {
+      this.motion[i] -= x;
+      this.motion[i + 1] -= y;
+    }
     this.seek(from);
   }
 
@@ -167,12 +221,11 @@ export class Run {
     return this.data.duration;
   }
 
-  /** Play on from the table. Returns true when it has just started over, which it does at the table. */
+  /** Move the clock on from the table. Returns true when it has just started over, which it does at the table. */
   advance(dt: number): boolean {
     this.time = Math.max(this.time, this.from) + dt * this.rate;
     const over = this.time > this.data.duration + HOLD * this.rate;
     if (over) this.time = this.from;
-    this.seek(this.time);
     return over;
   }
 
@@ -181,10 +234,27 @@ export class Run {
     for (const cloud of this.clouds) cloud.material.uniforms.uSize.value = POINT * scale;
   }
 
-  seek(time: number) {
+  /** Bring the table and what is on it up out of the floor: at 0 they are under it, at 1 they stand. They are
+   * thrown up: past where they stand by a twentieth of their height, then down onto the floor. */
+  rise(to: number) {
+    const share = THREE.MathUtils.clamp(to, 0, 1);
+    const sunk = this.height * (THROW + 1) * (1 - share) ** 3 - this.height * THROW * (1 - share) ** 2;
+    this.riser.position.z = -sunk;
+    this.riser.visible = share > 0;
+    for (const cloud of this.clouds) {
+      cloud.material.uniforms.uSunk.value = sunk;
+      cloud.material.uniforms.uUp.value = share;
+    }
+    this.path.opacity = 0.4 * share;
+    this.outline.opacity = share > 0 ? 0.82 * (1 - THREE.MathUtils.smoothstep(share, 0.4, 1)) : 0;
+  }
+
+  /** Show the run at a time. A `stand` under 1 leaves the robot that share of the way short of the run's pose,
+   * from the pose it has. */
+  seek(time: number, stand = 1) {
     const t = Math.min(time, this.data.duration);
     const frame = Math.min(t * this.data.fps, this.data.frames - 1);
-    place(this.robot, this.motion, this.data.frames, frame, false);
+    place(this.robot, this.motion, this.data.frames, frame, false, stand);
     for (const prop of this.props) {
       place([prop.node], prop.motion, this.data.frames, frame, false);
       prop.node.visible = t >= this.found;

@@ -29,23 +29,36 @@ export interface Shot {
   back: number;
   /** Radius of the shadow under the model, in metres. */
   shadow: number;
+  /** How far out from the camera's target the floor's grid shows, in metres. */
+  reach: number;
   /** Degrees the camera swings to either side of its azimuth, slowly. */
   swing: number;
-  /** Whether the recorded run plays. It opens with the robot already at the table, as if it had been walking there
-   * all along, and plays the rest from there. */
+  /** Whether the recorded run plays. The robot stops walking, the table comes up out of the floor in front of it,
+   * and the run plays from there. */
   run: boolean;
 }
+
+/** What of a shot the camera glides through. */
+const GLIDES = ['distance', 'azimuth', 'elevation', 'fov', 'shift', 'shadow', 'reach', 'swing', 'drop', 'back'] as const;
+/** How far into the run's screen the reader is, of `Stage.arrive`'s share, when the robot stops for the table. On a
+ * narrow screen the screen before still covers the robot at half way, so it stops later. */
+const LINE = { wide: 0.5, narrow: 0.9 };
+/** Seconds from walking to the table standing in front of the robot, and from that back to walking. */
+const ARRIVE = 1.5;
+const LEAVE = 0.9;
+/** The share of that in which the robot stops. The table comes up in the rest. */
+const HALT = 0.3;
 
 /** Groups drawn fainter than the rest of their model. */
 const FAINT: Record<string, number> = { wearer: 0.3 };
 
-const still = { fov: 30, shift: 0.2, back: 1.35, swing: 0, run: false };
+const still = { fov: 30, shift: 0.2, back: 1.35, swing: 0, reach: 3, run: false };
 const tk1 = { ...still, model: 'tk1', drop: 0.16, shadow: 0.42 };
 
 export const SHOTS: Record<string, Shot> = {
   hero: { ...tk1, target: [0, 0.54, 0], distance: 3.1, azimuth: 38, elevation: 7, shift: 0.17 },
   tk1: { ...tk1, target: [0, 0.56, 0], distance: 2.9, azimuth: 24, elevation: 9, drop: 0.5, back: 1.7 },
-  run: { ...tk1, target: [0, 0.45, 0], distance: 3.9, azimuth: 52, elevation: 30, shift: 0.22, swing: 14, run: true, drop: 0.25, back: 1.1 },
+  run: { ...tk1, target: [0, 0.45, 0], distance: 3.9, azimuth: 52, elevation: 30, shift: 0.22, swing: 14, reach: 3.8, run: true, drop: 0.25, back: 1.1 },
   hand1: { ...still, model: 'hand1', target: [0, 0.27, 0], distance: 1.5, azimuth: 28, elevation: 10, drop: 0.21, back: 1.6, shadow: 0.14 },
   glove1: { ...still, model: 'glove1', target: [0, 0.1, 0], distance: 0.72, azimuth: 50, elevation: 16, drop: 0.12, back: 1.8, shadow: 0.1 },
   dog1: { ...still, model: 'dog1', target: [0, 0.2, 0], distance: 1.9, azimuth: 50, elevation: 12, drop: 0.37, back: 2.2, shadow: 0.34 },
@@ -258,8 +271,7 @@ class Model {
     place(this.order, this.motion, this.clip.frames, frameFloat, true);
   }
 
-  /** `posed` says something else has posed the links this frame, so the model's own loop stays out of it. */
-  tick(dt: number, still: boolean, posed = false) {
+  tick(dt: number, still: boolean) {
     if (this.plot < 1) {
       this.plot = still ? 1 : Math.min(this.plot + dt / 2.8, 1);
       const eased = 1 - Math.pow(1 - this.plot, 3);
@@ -269,7 +281,7 @@ class Model {
       }
     }
     if (!still) this.time += dt;
-    if (!posed) this.pose((this.time * this.clip.fps) % this.clip.frames);
+    this.pose((this.time * this.clip.fps) % this.clip.frames);
     return this.time;
   }
 }
@@ -283,8 +295,11 @@ export class Stage {
   private current: Model | null = null;
   private run: Run | null = null;
   private shotName = 'hero';
-  /** Whether the recorded run holds the stage: its shot is set and it has loaded. */
-  private inRun = false;
+  /** How far the reader has scrolled into the run's screen, 0 to 1. */
+  private arrival = 0;
+  /** From 0, the robot walking, to 1, the robot stopped with the table up in front of it. The run plays at 1. */
+  private at = 0;
+  private held: number | null = null;
   private swung = 0;
   /** Called every frame the run plays, with its time in seconds and whether it has just started over. */
   onRun: (time: number, restarted: boolean) => void = () => {};
@@ -304,6 +319,7 @@ export class Stage {
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     this.renderer.setClearColor(BG, 1);
+    this.renderer.localClippingEnabled = true;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.addFloor();
     this.resize();
@@ -369,12 +385,23 @@ export class Stage {
     this.scene.add(run.root);
     this.run = run;
     this.sizePoints();
-    if (this.shot.run) this.setShot(this.shotName);
   }
 
-  /** Jump the recorded run to a time, in seconds. The screenshot script uses it. */
+  /** Say how far the reader has scrolled into the run's screen: 0 as it comes into view, 1 once it is in place. */
+  arrive(share: number) {
+    this.arrival = share;
+  }
+
+  /** Jump the recorded run to a time, in seconds, with the table up. The screenshot script uses it. */
   seekRun(time: number) {
-    if (this.run) this.run.time = time;
+    if (!this.run) return;
+    this.run.time = time;
+    this.at = 1;
+  }
+
+  /** Hold the table's coming at a share of the way, or let it go with null. The screenshot script uses it. */
+  holdAt(share: number | null) {
+    this.held = share;
   }
 
   /** How long the recorded run is, in seconds, once it has loaded. */
@@ -416,25 +443,21 @@ export class Stage {
     this.scene.add(plane);
   }
 
-  /** Aim the camera. Between two shots of a model standing in one place it glides. To another model it cuts, and
-   * it cuts into and out of the recorded run, where the robot is somewhere else on the floor. */
+  /** Aim the camera. Between two shots of a model it glides. To another model it cuts. */
   setShot(name: string) {
     const shot = SHOTS[name];
     if (!shot) return;
-    const inRun = shot.run && this.run !== null;
-    const cut = shot.model !== this.shot.model || inRun !== this.inRun;
-    this.shot = { ...shot, target: [...shot.target] };
+    const cut = shot.model !== this.shot.model;
+    this.shot = shot;
     this.shotName = name;
-    this.inRun = inRun;
     this.swung = 0;
-    if (this.run) {
-      this.run.root.visible = inRun;
-      if (inRun) this.run.seek((this.run.time = this.run.from));
-    }
     if (!cut) return;
-    this.view = { ...shot, target: [...shot.target] };
-    this.view.target[1] -= this.narrow ? shot.drop : 0;
-    this.view.distance *= this.narrow ? shot.back : 1;
+    // Cut back to the run from another model, the table is up as the reader left it.
+    this.at = this.stopped ? 1 : 0;
+    const goal = this.goal;
+    this.view = { ...goal, target: [...goal.target] };
+    this.view.target[1] -= this.narrow ? goal.drop : 0;
+    this.view.distance *= this.narrow ? goal.back : 1;
     this.drag.azimuth = 0;
     const model = this.models.get(shot.model);
     if (model) this.show(model);
@@ -442,6 +465,25 @@ export class Stage {
       this.current.root.visible = false;
       this.current = null;
     }
+  }
+
+  /** Whether the robot is to be stopped at the table: the run's shot is set, the run has loaded, and the reader is
+   * far enough into its screen. */
+  private get stopped() {
+    return this.shot.run && this.run !== null && this.arrival >= LINE[this.narrow ? 'narrow' : 'wide'];
+  }
+
+  /** What the camera makes for. The run's shot comes in from its model's own as the reader scrolls into its screen,
+   * so the handover between the two is nowhere on the page. */
+  private get goal(): Shot {
+    const to = this.shot;
+    if (!to.run) return to;
+    const from = SHOTS[to.model];
+    const share = this.reducedMotion ? Number(this.arrival >= LINE[this.narrow ? 'narrow' : 'wide']) : THREE.MathUtils.smootherstep(this.arrival, 0, 1);
+    const mix = (a: number, b: number) => a + (b - a) * share;
+    const goal = { ...to, target: to.target.map((v, i) => mix(from.target[i], v)) as Shot['target'] };
+    for (const key of GLIDES) goal[key] = mix(from[key], to[key]);
+    return goal;
   }
 
   setVisible(visible: boolean) {
@@ -487,23 +529,33 @@ export class Stage {
   }
 
   private tick(dt: number) {
-    const run = this.inRun ? this.run : null;
-    if (run && this.reducedMotion) {
-      // With motion reduced, the run is shown finished: every look, every pin, the whole path.
-      run.seek((run.time = run.duration));
-      this.onRun(run.time, false);
-    } else if (run) {
-      this.onRun(run.time, run.advance(dt));
-    }
-    if (this.current) {
-      const time = this.current.tick(dt, this.reducedMotion, run !== null);
-      this.floor.uniforms.uOffset.value = run ? 0 : (time * this.current.speed) % 10;
-    }
+    // The robot stops, then the table comes up, on the clock: a reader who stops scrolling is not left with half of it.
+    const there = this.run !== null && this.shot.model === SHOTS.run.model;
+    const step = this.reducedMotion || !there ? 1 : dt / (this.stopped ? ARRIVE : LEAVE);
+    this.at = THREE.MathUtils.clamp(this.at + (this.stopped ? step : -step), 0, 1);
+    const at = there ? (this.held ?? this.at) : 0;
+    const halt = THREE.MathUtils.smoothstep(at, 0, HALT);
+    const run = at > 0 ? this.run : null;
     const floor = this.floor.uniforms;
+    if (this.current) {
+      const time = this.current.tick(dt * (1 - halt), this.reducedMotion);
+      floor.uOffset.value = (time * this.current.speed) % 10;
+    }
+    if (this.run) this.run.root.visible = run !== null;
+    if (run) {
+      run.rise((at - HALT) / (1 - HALT));
+      // With motion reduced, the run is shown finished: every look, every pin, the whole path.
+      if (this.reducedMotion) run.time = run.duration;
+      const restarted = at === 1 && !this.reducedMotion && run.advance(dt);
+      if (at < 1) run.time = run.from;
+      // The walk slows first, and the robot takes the run's pose as it stops.
+      run.seek(run.time, THREE.MathUtils.smoothstep(halt, 0.4, 1));
+      this.onRun(run.time, restarted);
+    }
     (floor.uUnder.value as THREE.Vector2).copy(run ? run.under : ORIGIN);
-    (floor.uCentre.value as THREE.Vector2).set(this.view.target[0], this.view.target[2]).multiplyScalar(run ? 1 : 0);
+    (floor.uCentre.value as THREE.Vector2).set(this.view.target[0], this.view.target[2]);
 
-    const goal = this.shot;
+    const goal = this.goal;
     const v = this.view;
     // With motion reduced the camera is where the shot puts it, with no glide.
     const settle = (current: number, target: number) => (this.reducedMotion ? target : damp(current, target, 2.4, dt));
@@ -516,8 +568,9 @@ export class Stage {
     v.fov = settle(v.fov, goal.fov);
     v.shift = settle(v.shift, goal.shift);
     v.shadow = settle(v.shadow, goal.shadow);
+    v.reach = settle(v.reach, goal.reach);
     floor.uShadow.value = v.shadow;
-    floor.uReach.value = settle(floor.uReach.value, run ? 3.8 : 3);
+    floor.uReach.value = v.reach;
     if (!this.drag.active) this.drag.azimuth = damp(this.drag.azimuth, 0, 0.6, dt);
     this.pointerDamped.x = damp(this.pointerDamped.x, this.pointer.x, 3, dt);
     this.pointerDamped.y = damp(this.pointerDamped.y, this.pointer.y, 3, dt);
