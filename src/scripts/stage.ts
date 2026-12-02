@@ -387,7 +387,7 @@ export class Stage {
   load(name: string, onProgress: (share: number) => void = () => {}): Promise<void> {
     let pending = this.loading.get(name);
     if (!pending) {
-      pending = retried(() => this.fetchModel(name, onProgress));
+      pending = this.fetchModel(name, onProgress);
       this.loading.set(name, pending);
       pending.catch(() => this.loading.delete(name));
     }
@@ -400,12 +400,14 @@ export class Stage {
     let motionShare = 0;
     const report = () => onProgress(geometryShare * 0.93 + motionShare * 0.07);
     // The file names are fixed, so the binaries need not wait for the manifests.
-    const [manifest, clip, geometry, motion] = await Promise.all([
-      fetchJson<Manifest>(`${base}/model.json`),
-      fetchJson<Clip>(`${base}/motion.json`),
-      fetchBuffer(`${base}/model.bin.gz`, (s) => ((geometryShare = s), report())),
-      fetchBuffer(`${base}/motion.bin.gz`, (s) => ((motionShare = s), report())),
-    ]);
+    const [manifest, clip, geometry, motion] = await retried(() =>
+      Promise.all([
+        fetchJson<Manifest>(`${base}/model.json`),
+        fetchJson<Clip>(`${base}/motion.json`),
+        fetchBuffer(`${base}/model.bin.gz`, (s) => ((geometryShare = s), report())),
+        fetchBuffer(`${base}/motion.bin.gz`, (s) => ((motionShare = s), report())),
+      ]),
+    );
     const model = new Model(manifest, geometry, clip, motion);
     this.models.set(name, model);
     this.scene.add(model.root);
@@ -414,16 +416,16 @@ export class Stage {
   }
 
   /** Fetch the recorded run from /scene/ and tie it to the tk1, which must be loaded. */
-  loadRun(from: number) {
-    return retried(async () => {
-      const [data, buffer] = await Promise.all([fetchJson<RunData>('/scene/scene.json'), fetchBuffer('/scene/scene.bin.gz', () => {})]);
-      const run = new Run(data, buffer, this.models.get('tk1')!.nodes(data.links), from);
-      SHOTS.run.target = run.target;
-      this.scene.add(run.root);
-      this.run = run;
-      this.sizePoints();
-      this.invalidate();
-    });
+  async loadRun(from: number) {
+    const [data, buffer] = await retried(() =>
+      Promise.all([fetchJson<RunData>('/scene/scene.json'), fetchBuffer('/scene/scene.bin.gz', () => {})]),
+    );
+    const run = new Run(data, buffer, this.models.get('tk1')!.nodes(data.links), from);
+    SHOTS.run.target = run.target;
+    this.scene.add(run.root);
+    this.run = run;
+    this.sizePoints();
+    this.invalidate();
   }
 
   /** Say how far the reader has scrolled into the run's screen: 0 as it comes into view, 1 once it is in place. */
