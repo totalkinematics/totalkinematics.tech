@@ -81,7 +81,8 @@ for (const el of $$('[data-count]')) {
   });
 }
 
-const marks = $$<SVGPathElement>('[data-close] .mark path');
+// With motion reduced the mark stands drawn (Footer.astro).
+const marks = reduced ? [] : $$<SVGPathElement>('[data-close] .mark path');
 if (marks.length) {
   gsap.fromTo(
     marks,

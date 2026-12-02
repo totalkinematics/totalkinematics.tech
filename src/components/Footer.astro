@@ -44,6 +44,12 @@ const year = new Date().getFullYear();
     stroke-dashoffset: var(--draw, 1);
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    :global(.js) .inner :global(.mark path) {
+      stroke-dashoffset: 0;
+    }
+  }
+
   .motto {
     font-style: italic;
     font-size: clamp(36px, 4.4vw, 64px);

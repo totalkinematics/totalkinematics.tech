@@ -326,6 +326,7 @@ export class Stage {
   onRun: (time: number, restarted: boolean) => void = () => {};
   private floor!: THREE.ShaderMaterial;
   private last = 0;
+  private started = false;
   private running = false;
   private visible = true;
   private shot: Shot = { ...SHOTS.hero };
@@ -336,13 +337,19 @@ export class Stage {
   private width = 1;
   private height = 1;
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** With motion reduced nothing moves between changes, so the stage draws only this many frames after each one. Two
+   * settle it: the floor follows the camera's target a frame late. */
+  private frames = 3;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     this.renderer.setClearColor(BG, 1);
     this.renderer.localClippingEnabled = true;
     // three.js rebuilds what it draws when a lost context comes back, but not the clear colour.
-    canvas.addEventListener('webglcontextrestored', () => this.renderer.setClearColor(BG, 1));
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.renderer.setClearColor(BG, 1);
+      this.invalidate();
+    });
     this.addFloor();
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -401,6 +408,7 @@ export class Stage {
     this.models.set(name, model);
     this.scene.add(model.root);
     if (this.shot.model === name) this.show(model);
+    this.invalidate();
   }
 
   /** Fetch the recorded run from /scene/ and tie it to the tk1, which must be loaded. */
@@ -412,12 +420,14 @@ export class Stage {
       this.scene.add(run.root);
       this.run = run;
       this.sizePoints();
+      this.invalidate();
     });
   }
 
   /** Say how far the reader has scrolled into the run's screen: 0 as it comes into view, 1 once it is in place. */
   arrive(share: number) {
     this.arrival = share;
+    this.invalidate();
   }
 
   /** Jump the recorded run to a time, in seconds, with the table up. The screenshot script uses it. */
@@ -425,11 +435,19 @@ export class Stage {
     if (!this.run) return;
     this.run.time = time;
     this.at = 1;
+    this.invalidate();
   }
 
   /** Hold the table's coming at a share of the way, or let it go with null. The screenshot script uses it. */
   holdAt(share: number | null) {
     this.held = share;
+    this.invalidate();
+  }
+
+  /** Draw again: something on the stage has changed. Only motion reduced needs telling; otherwise it draws every frame. */
+  private invalidate() {
+    this.frames = 3;
+    this.wake();
   }
 
   /** How long the recorded run is, in seconds, once it has loaded. */
@@ -479,6 +497,7 @@ export class Stage {
     this.shot = shot;
     this.shotName = name;
     this.swung = 0;
+    this.invalidate();
     if (!cut) return;
     // Cut back to the run from another model, the table is up as the reader left it.
     this.at = this.stopped ? 1 : 0;
@@ -518,18 +537,24 @@ export class Stage {
 
   setVisible(visible: boolean) {
     this.visible = visible;
-    if (visible && !this.running) this.start();
+    this.wake();
   }
 
   start() {
-    if (this.running) return;
+    this.started = true;
+    this.wake();
+  }
+
+  private wake() {
+    if (!this.started || !this.visible || this.running) return;
     this.running = true;
     this.last = performance.now();
     const loop = (now: number) => {
-      if (!this.visible) {
+      if (!this.visible || (this.reducedMotion && this.frames <= 0)) {
         this.running = false;
         return;
       }
+      this.frames--;
       // A frame's time can come before the clock read that started the loop, so the first step may be negative.
       const dt = THREE.MathUtils.clamp((now - this.last) / 1000, 0, 0.1);
       this.last = now;
@@ -551,6 +576,7 @@ export class Stage {
     this.camera.aspect = this.width / this.height;
     this.applyShift();
     this.sizePoints();
+    this.invalidate();
   }
 
   private applyShift() {
