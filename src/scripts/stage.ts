@@ -132,10 +132,41 @@ interface Link {
   node: THREE.Object3D;
 }
 
+/** One material draws the faces of every model, and one for each shade their lines. */
+const FACES = new THREE.ShaderMaterial({
+  vertexShader: faceVertex,
+  fragmentShader: faceFragment,
+  uniforms: { uBg: { value: BG }, uInk: { value: INK } },
+  side: THREE.DoubleSide,
+  polygonOffset: true,
+  polygonOffsetFactor: 1,
+  polygonOffsetUnits: 1,
+});
+const LINES = new Map<number, THREE.LineBasicMaterial>();
+function lines(opacity: number) {
+  let material = LINES.get(opacity);
+  if (!material) LINES.set(opacity, (material = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity })));
+  return material;
+}
+
 async function fetchJson<T>(url: string): Promise<T> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   return response.json();
+}
+
+/** Run a download again when the network drops it, after 1, 2 and 4 s: a phone that loses its signal for a moment
+ * must not leave a screen empty. fetch fails with a TypeError only when the network does. */
+async function retried<T>(attempt: () => Promise<T>, tries = 4): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (i >= tries || !(error instanceof TypeError)) throw error;
+      console.warn(error);
+      await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** (i - 1)));
+    }
+  }
 }
 
 /** Geometry is stored as steps: each number is its difference from the one three before it. The running sum, which
@@ -232,17 +263,7 @@ class Model {
     for (const link of manifest.links) {
       const node = new THREE.Group();
       node.name = link.name;
-      const base = 0.82 * (FAINT[link.group] ?? 1);
-      const faces = new THREE.ShaderMaterial({
-        vertexShader: faceVertex,
-        fragmentShader: faceFragment,
-        uniforms: { uBg: { value: BG }, uInk: { value: INK } },
-        side: THREE.DoubleSide,
-        polygonOffset: true,
-        polygonOffsetFactor: 1,
-        polygonOffsetUnits: 1,
-      });
-      const lines = new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: base });
+      const edges = lines(0.82 * (FAINT[link.group] ?? 1));
       const parts = [
         ...(link.mesh === null ? [] : [{ mesh: link.mesh, matrix: null as number[] | null }]),
         ...link.instances,
@@ -254,7 +275,7 @@ class Model {
           holder.matrixAutoUpdate = false;
           holder.matrix.fromArray(part.matrix);
         }
-        holder.add(new THREE.Mesh(fg, faces), new THREE.LineSegments(lg, lines));
+        holder.add(new THREE.Mesh(fg, FACES), new THREE.LineSegments(lg, edges));
         node.add(holder);
       }
       this.root.add(node);
@@ -320,20 +341,27 @@ export class Stage {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     this.renderer.setClearColor(BG, 1);
     this.renderer.localClippingEnabled = true;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // three.js rebuilds what it draws when a lost context comes back, but not the clear colour.
+    canvas.addEventListener('webglcontextrestored', () => this.renderer.setClearColor(BG, 1));
     this.addFloor();
     this.resize();
     window.addEventListener('resize', () => this.resize());
+    // A window moved to a screen of another density gets no resize.
+    const watchRatio = () =>
+      window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => (this.resize(), watchRatio()), { once: true });
+    watchRatio();
     window.addEventListener('pointermove', (e) => {
       // A finger scrolling the page is not pointing at anything.
       if (e.pointerType !== 'mouse') return;
       this.pointer.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
       if (this.drag.active) this.drag.azimuth = this.drag.held + (e.clientX - this.drag.x) * 0.25;
     });
-    window.addEventListener('pointerup', () => {
+    // A drag ends where the window stops hearing the mouse: let go, cancelled, or the window left mid-drag.
+    const release = () => {
       this.drag.active = false;
       document.documentElement.classList.remove('dragging');
-    });
+    };
+    for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, release);
   }
 
   enableDrag(surface: HTMLElement) {
@@ -350,7 +378,7 @@ export class Stage {
   load(name: string, onProgress: (share: number) => void = () => {}): Promise<void> {
     let pending = this.loading.get(name);
     if (!pending) {
-      pending = this.fetchModel(name, onProgress);
+      pending = retried(() => this.fetchModel(name, onProgress));
       this.loading.set(name, pending);
       pending.catch(() => this.loading.delete(name));
     }
@@ -359,14 +387,13 @@ export class Stage {
 
   private async fetchModel(name: string, onProgress: (share: number) => void) {
     const base = `/${name}`;
-    const [manifest, clip] = await Promise.all([
-      fetchJson<Manifest>(`${base}/model.json`),
-      fetchJson<Clip>(`${base}/motion.json`),
-    ]);
     let geometryShare = 0;
     let motionShare = 0;
     const report = () => onProgress(geometryShare * 0.93 + motionShare * 0.07);
-    const [geometry, motion] = await Promise.all([
+    // The file names are fixed, so the binaries need not wait for the manifests.
+    const [manifest, clip, geometry, motion] = await Promise.all([
+      fetchJson<Manifest>(`${base}/model.json`),
+      fetchJson<Clip>(`${base}/motion.json`),
       fetchBuffer(`${base}/model.bin.gz`, (s) => ((geometryShare = s), report())),
       fetchBuffer(`${base}/motion.bin.gz`, (s) => ((motionShare = s), report())),
     ]);
@@ -377,14 +404,15 @@ export class Stage {
   }
 
   /** Fetch the recorded run from /scene/ and tie it to the tk1, which must be loaded. */
-  async loadRun(from: number) {
-    const data = await fetchJson<RunData>('/scene/scene.json');
-    const buffer = await fetchBuffer('/scene/scene.bin.gz', () => {});
-    const run = new Run(data, buffer, this.models.get('tk1')!.nodes(data.links), from);
-    SHOTS.run.target = run.target;
-    this.scene.add(run.root);
-    this.run = run;
-    this.sizePoints();
+  loadRun(from: number) {
+    return retried(async () => {
+      const [data, buffer] = await Promise.all([fetchJson<RunData>('/scene/scene.json'), fetchBuffer('/scene/scene.bin.gz', () => {})]);
+      const run = new Run(data, buffer, this.models.get('tk1')!.nodes(data.links), from);
+      SHOTS.run.target = run.target;
+      this.scene.add(run.root);
+      this.run = run;
+      this.sizePoints();
+    });
   }
 
   /** Say how far the reader has scrolled into the run's screen: 0 as it comes into view, 1 once it is in place. */
@@ -461,9 +489,11 @@ export class Stage {
     this.drag.azimuth = 0;
     const model = this.models.get(shot.model);
     if (model) this.show(model);
-    else if (this.current) {
-      this.current.root.visible = false;
+    else {
+      if (this.current) this.current.root.visible = false;
       this.current = null;
+      // Its download may have failed while the reader was elsewhere: try again now the reader is here.
+      this.load(shot.model).catch(console.error);
     }
   }
 
@@ -516,6 +546,7 @@ export class Stage {
   private resize() {
     this.width = this.canvas.clientWidth || window.innerWidth;
     this.height = this.canvas.clientHeight || window.innerHeight;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     this.applyShift();

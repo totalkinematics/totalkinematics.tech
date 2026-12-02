@@ -199,7 +199,10 @@ setupDeck();
 
 function webglAvailable() {
   try {
-    return !!document.createElement('canvas').getContext('webgl2');
+    const gl = document.createElement('canvas').getContext('webgl2');
+    // Let the test context go now rather than when it is collected: a page gets only so many.
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
   } catch {
     return false;
   }
