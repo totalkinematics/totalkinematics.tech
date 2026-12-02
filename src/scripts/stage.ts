@@ -360,7 +360,7 @@ export class Stage {
     if (this.shot.model === name) this.show(model);
   }
 
-  /** Fetch the recorded run from /scene/ and tie it to the TK1, which must be loaded. */
+  /** Fetch the recorded run from /scene/ and tie it to the tk1, which must be loaded. */
   async loadRun(from: number) {
     const data = await fetchJson<RunData>('/scene/scene.json');
     const buffer = await fetchBuffer('/scene/scene.bin.gz', () => {});

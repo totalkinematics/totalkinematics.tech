@@ -56,7 +56,7 @@ const desktop = [
   ['10-dog1', '#dog1', 0.3, 5200],
   ['11-research', '#research', 0.1],
   ['12-close', '[data-close]', 0.2],
-  // Back up the page: the stage must return to the run and to the TK1.
+  // Back up the page: the stage must return to the run and to the tk1.
   ['13-up-hand1', '#hand1', 0.3, 5200],
   ['14-up-intel-end', '#intelligence', 0.5, 5000, 42],
   ['15-up-tk1', '#tk1', 0.3, 4000],

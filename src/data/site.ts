@@ -13,7 +13,7 @@ export interface Design {
 export const designs: Design[] = [
   {
     id: 'tk1',
-    name: 'TK1',
+    name: 'tk1',
     what: 'A modified Berkeley Humanoid Lite.',
     facts: [
       { k: 'Height', v: '1.12 m' },

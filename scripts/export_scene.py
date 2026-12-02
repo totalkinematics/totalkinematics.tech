@@ -1,4 +1,4 @@
-"""Record one simulated TK1 run for the site's "what the robot sees" view.
+"""Record one simulated tk1 run for the site's "what the robot sees" view.
 
 The robot stands a few metres from a table, finds a bottle in its depth camera's photos, walks to it and picks it
 up, all through the robot's MCP tools on the simulated robot. This writes what happened: the console rows, the world

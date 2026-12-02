@@ -2,7 +2,7 @@
 
 The Total Kinematics site. Astro, static output, with three.js for the robot.
 
-The models on the page are real CAD, drawn as hidden lines. The TK1 walks on its trained policy, recorded in MuJoCo through the real control loop and safety supervisor. hand1, glove1 and dog1 move through their own repositories' kinematics and simulators. Every number on the page comes from the repository that owns it, at the commit in `public/<model>/model.json`.
+The models on the page are real CAD, drawn as hidden lines. The tk1 walks on its trained policy, recorded in MuJoCo through the real control loop and safety supervisor. hand1, glove1 and dog1 move through their own repositories' kinematics and simulators. Every number on the page comes from the repository that owns it, at the commit in `public/<model>/model.json`.
 
 ## Run
 

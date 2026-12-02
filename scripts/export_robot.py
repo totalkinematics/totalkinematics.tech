@@ -1,4 +1,4 @@
-"""Export the TK1 for the site: every CAD part as a display mesh and drawing lines, and a walking loop
+"""Export the tk1 for the site: every CAD part as a display mesh and drawing lines, and a walking loop
 recorded from the trained policy in MuJoCo through the real control stack.
 
 Run with the robot repository's interpreter, from a checkout of that repository:

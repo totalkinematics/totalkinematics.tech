@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BG, INK, SIGNAL, place, type Range } from './ink';
 import { HOLD, runRate } from './pace';
 
-/** public/scene/scene.json: one run of the TK1 through its tools, recorded in simulation. */
+/** public/scene/scene.json: one run of the tk1 through its tools, recorded in simulation. */
 export interface RunData {
   duration: number;
   fps: number;

@@ -244,7 +244,7 @@ async function setupStage() {
 
   // Each screen that shows the stage sets its shot. Two such screens side by side hand over at one line. Next to a
   // solid section, a screen holds the stage for as long as any of it shows, so the canvas never appears with another
-  // model on it. The recorded run and the models other than the TK1 load when the reader gets near them.
+  // model on it. The recorded run and the models other than the tk1 load when the reader gets near them.
   const screens = $$('[data-shot]');
   const isScreen = (el: Element | null) => el?.hasAttribute('data-shot') ?? false;
   const nearby = new IntersectionObserver(
