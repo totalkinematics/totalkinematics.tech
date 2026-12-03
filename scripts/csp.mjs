@@ -14,7 +14,7 @@ export function inlineScriptSources(pages) {
   const sources = new Set();
   for (const { name, html } of pages) {
     for (const [, attributes, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
-      if (/\bsrc\s*=/i.test(attributes)) continue;
+      if (/(?:^|\s)src\s*=/i.test(attributes)) continue;  // not data-src: that script is inline and needs its hash
       sources.add(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`);
     }
     const handler = html.match(/<[a-z][^>]*?\son[a-z]+\s*=/i);

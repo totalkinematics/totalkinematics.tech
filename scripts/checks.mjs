@@ -76,9 +76,11 @@ await check('headers', async () => {
     const missing = SECURITY.filter((h) => !headers[h]);
     if (missing.length) return `${path} has no ${missing.join(', ')}`;
     if (!/script-src[^;]*'sha256-/.test(headers['content-security-policy'])) return `${path}: script-src holds no hash`;
-    if (headers['x-robots-tag']) return `${path} is marked ${headers['x-robots-tag']} on its own domain`;
+    const own = !new URL(url).hostname.endsWith('.workers.dev');
+    if (own && headers['x-robots-tag']) return `${path} is marked ${headers['x-robots-tag']} on its own domain`;
+    if (!own && headers['x-robots-tag'] !== 'noindex') return `${path} on the workers.dev copy is not marked noindex`;
   }
-  // Only a local server answers for any host; against the live site, ask the workers.dev copy itself.
+  // Only a local server answers for any host; against the live site, run this check on the workers.dev copy itself.
   if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) return;
   const copy = await head('/', 'totalkinematics-tech.example.workers.dev');
   if (copy['x-robots-tag'] !== 'noindex') return 'the workers.dev copy is not marked noindex';
@@ -108,7 +110,7 @@ await check('cloudflare-beacon', async () => {
   // the edge does and answer for Cloudflare. Against the live site the csp check sees the real one.
   if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) return;
   const page = await open();
-  await page.route(url, async (route) => {
+  await page.route(new URL('/', url).href, async (route) => {  // the page goto loads, with or without a trailing slash
     const response = await route.fetch();
     const tag = '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/check" crossorigin="anonymous"></script>';
     await route.fulfill({ response, body: (await response.text()).replace('</body>', `${tag}</body>`) });

@@ -15,6 +15,11 @@ test('an inline script is allowed by the hash of exactly its text, an outside on
   assert.deepEqual(inlineScriptSources([{ name: 'a', html }]), [hash(SWAP)]);
 });
 
+test('an inline script with a data-src attribute still gets its hash', () => {
+  const sources = inlineScriptSources([{ name: 'a', html: `<script data-src="x">${SWAP}</script>` }]);
+  assert.equal(sources.length, 1);
+});
+
 test('a script changed by one character gets a new hash', () => {
   const [before] = inlineScriptSources([{ name: 'a', html: `<script>${SWAP}</script>` }]);
   const [after] = inlineScriptSources([{ name: 'a', html: `<script>${SWAP.replace('js', 'JS')}</script>` }]);
