@@ -27,8 +27,8 @@ export const designs: Design[] = [
     what: 'A tendon-driven hand and forearm.',
     facts: [
       { k: 'Joints', v: '18' },
-      { k: 'Printed parts', v: '69' },
-      { k: 'Parts', v: '$444' },
+      { k: 'Printed parts', v: '70' },
+      { k: 'Parts', v: '$529' },
     ],
   },
   {

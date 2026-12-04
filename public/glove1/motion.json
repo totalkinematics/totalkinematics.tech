@@ -1,7 +1,7 @@
 {
  "source": {
   "repository": "glove1",
-  "commit": "c69aa46cb699cc520e0ef596ea76e577f2b89a4c",
+  "commit": "eeb437d18d9f3ab603b723b0b7dac7c641d93020",
   "size": "M"
  },
  "how": "A hand pose per frame, from home to a loose fist and back on a cosine. cad/assembly.py and cad/kinematics.py place the arms, cranks and pushrods for it. Every frame passes the clash, pinch and joint-limit checks.",
@@ -80,8 +80,8 @@
   {
    "code": "G03",
    "name": "index_pip",
-   "lo": -14.0,
-   "hi": 49.0
+   "lo": -13.0,
+   "hi": 46.0
   },
   {
    "code": "G04",
@@ -98,8 +98,8 @@
   {
    "code": "G06",
    "name": "middle_pip",
-   "lo": -14.0,
-   "hi": 48.0
+   "lo": -13.0,
+   "hi": 45.0
   },
   {
    "code": "G07",
@@ -116,8 +116,8 @@
   {
    "code": "G09",
    "name": "ring_pip",
-   "lo": -13.0,
-   "hi": 52.0
+   "lo": -12.0,
+   "hi": 49.0
   },
   {
    "code": "G10",

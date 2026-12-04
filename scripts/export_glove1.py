@@ -16,7 +16,6 @@ clash, pinch and joint-limit rules before it is written.
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import math
 import subprocess
 import sys
@@ -130,22 +129,21 @@ def between(p0: np.ndarray, p1: np.ndarray) -> np.ndarray:
 
 # --- Geometry ---------------------------------------------------------------------------------------------------------
 def instances() -> list[A.Instance]:
-    """cad.assembly.instances with the thumb IP coupler on the plane its part is drawn for.
+    """cad.assembly.instances, checked to put the thumb IP coupler beside the crank it joins.
 
-    parts.thumb_ip gives the coupler's plane, coupler_x, in the thumb's proximal frame, and the part is
-    modelled at that x. assembly.link_frames puts the coupler's frame on the crank pin, whose x in that frame is
-    the horn face. So the assembly counts the horn face twice, and the plate hangs that far off the linkage it
-    joins, touching nothing. The shift takes the horn face out again. The asserts fail once glove1 places it.
+    parts.thumb_ip gives the coupler's plane, coupler_x, in the thumb's proximal frame, and the part is modelled at
+    that x. Until glove1 42d4343 the assembly put the coupler's frame on the horn face, counting it twice, and this
+    exporter shifted the plate back; glove1 now puts the frame on the proximal's own x, so the plate is drawn where
+    it is. The asserts fail if that changes again.
     """
     g = parts.thumb_ip(SIZE)
     frames = A.link_frames(SIZE)
     in_proximal = np.linalg.inv(frames["thumb_proximal"]) @ frames["thumb_ip_coupler"]
     plate = parts.thumb_ip_coupler(SIZE).val().BoundingBox()
-    assert near(in_proximal[0, 3], g["face"]) and near(in_proximal[:3, 0], (1, 0, 0)) and near(plate.xmin, g["coupler_x"])
+    assert near(in_proximal[0, 3], 0.0) and near(in_proximal[:3, 0], (1, 0, 0)) and near(plate.xmin, g["coupler_x"])
     crank_back = g["face"] - P.CRANK_T  # the crank plate lies behind the horn face
     assert 0 < crank_back - plate.xmax < 1, "the coupler does not run beside the crank"
-    shift = K.trans(-g["face"], 0.0, 0.0)
-    return [dataclasses.replace(i, local=shift @ i.local) if i.name == "thumb_ip_coupler" else i for i in A.instances(SIZE)]
+    return A.instances(SIZE)
 
 
 def add_mesh(model: Model, shape: cq.Shape, tolerance: float = 0.2) -> int:
@@ -238,7 +236,8 @@ def deck_poses(q: dict[str, float], lengths: dict[str, float]) -> dict[str, np.n
         assert near(K.point(frames[f"{finger}_coupler"], 0, 0, P.LINK1), elbow_arm), f"{finger} coupler is off link 2"
     g = parts.thumb_ip(SIZE)
     tip_pin = K.point(frames["thumb_distal"], g["face"], *K.polar(P.THUMB_IP_CRANK, g["crank0"]))
-    assert near(K.point(frames["thumb_ip_coupler"], 0, 0, g["length"]), tip_pin), "thumb IP coupler is off the tip link"
+    # the coupler's frame sits on the phalanx's own x (glove1 42d4343), so its pins are at the horn face's x in it
+    assert near(K.point(frames["thumb_ip_coupler"], g["face"], 0, g["length"]), tip_pin), "thumb IP coupler is off the tip link"
 
     for name, (p0, p1) in A.rods(SIZE, q).items():
         finger, _, row = name.split("_")

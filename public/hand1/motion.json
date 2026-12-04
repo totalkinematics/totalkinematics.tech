@@ -1,7 +1,7 @@
 {
  "source": {
   "repository": "hand1",
-  "commit": "1af258fc221aa6a4cd1f50fe35ffec8aa79bec03",
+  "commit": "0ddae41736a52a4de7b53a2df3276da64f28c712",
   "poses": "app/presets/gestures.json open and fist"
  },
  "how": "Joint angles eased between the app's open and fist presets, finger by finger, and posed by cad/kinematics.py with its coupler linkages. No simulator: the hand holds still on its roll base.",

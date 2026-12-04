@@ -1,7 +1,7 @@
 {
  "source": {
   "repository": "dog1",
-  "commit": "ae95518bddbc78bdf0d21a25949511d2d7fb23a9"
+  "commit": "55c53c094c19d99ecc3cc6a374168bf9a592518a"
  },
  "how": "The firmware's trot (2 Hz) at a 500 mm/s command, run by sim/dog1_sim.py's controller on the MuJoCo model at 1 kHz. Base pose and the twelve driven joint angles are the simulator's; the two passive hinges of each leg are set from them with sim.model.passive_angles, so every five-bar is closed. Uniform travel and yaw drift are removed; the body's own surge, sway, yaw, height, pitch and roll within the stride are kept.",
  "fps": 50,

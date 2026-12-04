@@ -349,7 +349,7 @@ class Run:
         return told
 
     def fetch(self) -> None:
-        """Stand, find the bottle from far, walk most of the way, find it again, walk up, find it a third time,
+        """Stand, find the bottle from far, walk most of the way, look up, find it again, walk up, find it a third time,
         pick it up. Every position passed to `walk_to` and `pick` is arithmetic on `locate`'s replies."""
         self.call("stand")
         self.think()
@@ -359,6 +359,9 @@ class Run:
         self.call("walk_to", forward=round(min(MAX_WALK_DISTANCE, x - FAR_STOP), 2))
         self.think()
 
+        # the walk leaves the head tilted fully down at the floor; a metre off, the table top is above that view
+        self.call("point_head", pan_degrees=0, tilt_degrees=0)
+        self.think()
         rows, columns = self.look()
         x, y, z = self.locate(np.median(columns), np.median(rows))
         self.call("walk_to", forward=round(x - STANDOFF, 2), left=round(y + BESIDE, 2))
