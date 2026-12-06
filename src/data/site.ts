@@ -14,7 +14,7 @@ export const designs: Design[] = [
   {
     id: 'tk1',
     name: 'tk1',
-    what: 'A modified Berkeley Humanoid Lite.',
+    what: 'A modular humanoid any AI model can drive.',
     facts: [
       { k: 'Height', v: '1.12 m' },
       { k: 'Mass', v: '21.8 kg' },
