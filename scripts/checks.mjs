@@ -557,6 +557,89 @@ await check('reduced-motion-idle', async () => {
   if (!drawn) return 'nothing drawn when the shot changed to hand1';
 });
 
+await check('hero-scroll-cue', async () => {
+  const page = await open({ reducedMotion: 'reduce' });
+  await ready(page);
+  const cue = await page.evaluate(() => {
+    const scroll = document.querySelector('.hero .scroll');
+    const tick = scroll.querySelector('.tick');
+    const scrollStyle = getComputedStyle(scroll);
+    const tickStyle = getComputedStyle(tick);
+    const afterStyle = getComputedStyle(tick, '::after');
+    const tickRect = tick.getBoundingClientRect();
+    return {
+      scrollOpacity: Number(scrollStyle.opacity),
+      scrollVisibility: scrollStyle.visibility,
+      tickBg: tickStyle.backgroundColor,
+      tickRect: {
+        left: tickRect.left,
+        top: tickRect.top,
+        width: tickRect.width,
+        height: tickRect.height,
+      },
+      afterAnim: afterStyle.animationName,
+      afterBg: afterStyle.backgroundColor,
+      afterTop: parseFloat(afterStyle.top),
+      afterHeight: parseFloat(afterStyle.height),
+    };
+  });
+  const bg2 = [17, 17, 19]; // #111113 (--bg-2)
+  const tickRgb = compositeRgb(parseCssRgb(cue.tickBg), bg2);
+  const afterRgb = compositeRgb(parseCssRgb(cue.afterBg), bg2);
+  const tickRatio = contrastRatio(tickRgb, bg2);
+  const afterRatio = contrastRatio(afterRgb, bg2);
+  const visTop = Math.max(0, cue.afterTop);
+  const visBot = Math.min(cue.tickRect.height, cue.afterTop + cue.afterHeight);
+  const visibleAfterH = Math.max(0, visBot - visTop);
+
+  const shot = await page.screenshot();
+  const sampleY = Math.round(cue.tickRect.top + cue.tickRect.height / 2);
+  const stripLeft = Math.max(0, Math.floor(cue.tickRect.left) - 1);
+  const stripWidth = Math.ceil(cue.tickRect.width) + 3;
+  const { data: stripData, info: stripInfo } = await sharp(shot)
+    .extract({ left: stripLeft, top: sampleY, width: stripWidth, height: 1 })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { data: bgData } = await sharp(shot)
+    .extract({ left: Math.max(0, Math.floor(cue.tickRect.left) - 12), top: sampleY, width: 1, height: 1 })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const bgPx = [...bgData.subarray(0, 3)];
+  let peakPx = [0, 0, 0];
+  let bestRatio = 0;
+  for (let i = 0; i < stripData.length; i += stripInfo.channels) {
+    const px = [stripData[i], stripData[i + 1], stripData[i + 2]];
+    const r = contrastRatio(px, bgPx);
+    if (r > bestRatio) {
+      bestRatio = r;
+      peakPx = px;
+    }
+  }
+  await page.close();
+
+  if (cue.scrollOpacity !== 1 || cue.scrollVisibility !== 'visible') {
+    return `reduced-motion hero scroll cue hidden: ${JSON.stringify(cue)}`;
+  }
+  if (cue.afterAnim !== 'none') {
+    return `reduced-motion hero scroll cue still animates: animationName=${cue.afterAnim}`;
+  }
+  if (
+    Number.isNaN(cue.afterTop) ||
+    Number.isNaN(cue.afterHeight) ||
+    cue.afterTop < 0 ||
+    cue.afterTop + cue.afterHeight > cue.tickRect.height + 0.5 ||
+    visibleAfterH < cue.tickRect.height - 0.5
+  ) {
+    return `reduced-motion hero .tick::after clipped (top=${cue.afterTop}, height=${cue.afterHeight}, tickHeight=${cue.tickRect.height}, visible=${visibleAfterH})`;
+  }
+  if (tickRatio < 3.0 || afterRatio < 3.0) {
+    return `reduced-motion hero scroll cue contrast below 3:1 against #111113: tick=${tickRatio.toFixed(2)}:1 (${cue.tickBg}), after=${afterRatio.toFixed(2)}:1 (${cue.afterBg})`;
+  }
+  if (bestRatio < 3.0) {
+    return `rendered reduced-motion hero scroll cue pixel contrast below 3:1: bg=${JSON.stringify(bgPx)}, peak=${JSON.stringify(peakPx)} (${bestRatio.toFixed(2)}:1)`;
+  }
+});
+
 await check('reduced-motion-live', async () => {
   // (a) Load with no-preference, bring the deck into view, flip to reduce mid-visit:
   // deck halts rotation, #intelligence console snaps to finished run state, WebGL idles, and Hero drag disables cleanly.
