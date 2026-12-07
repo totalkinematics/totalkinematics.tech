@@ -8,6 +8,7 @@ on:
 jobs:
   site:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,3 +24,38 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install --quiet numpy pytest
       - run: pytest scripts -q
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run browser checks
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          LOG_FILE="$(mktemp)"
+          WRANGLER_SEND_METRICS=false npx wrangler dev --local --ip 127.0.0.1 --port 8788 >"$LOG_FILE" 2>&1 &
+          SERVER_PID=$!
+          cleanup() {
+            pkill -P "$SERVER_PID" 2>/dev/null || true
+            kill "$SERVER_PID" 2>/dev/null || true
+            wait "$SERVER_PID" 2>/dev/null || true
+            rm -f "$LOG_FILE"
+          }
+          trap cleanup EXIT
+          ready=0
+          for _ in $(seq 1 120); do
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              cat "$LOG_FILE" >&2
+              echo "wrangler dev exited unexpectedly" >&2
+              exit 1
+            fi
+            if curl --silent --fail --output /dev/null http://127.0.0.1:8788/; then
+              ready=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat "$LOG_FILE" >&2
+            echo "wrangler dev did not become ready on http://127.0.0.1:8788/" >&2
+            exit 1
+          fi
+          URL=http://127.0.0.1:8788 node scripts/checks.mjs
