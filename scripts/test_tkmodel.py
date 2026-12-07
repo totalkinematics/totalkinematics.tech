@@ -127,6 +127,19 @@ def test_check_loop_seam_enforces_position_and_quaternion_closure():
     with pytest.raises(AssertionError, match="quaternion"):
         check_loop_seam(bad_quat[:-1], bad_quat[-1], max_pos_m=0.015)
 
+    # Zero position error and positive dot product (cos(45 deg) = 0.707 > 0), but a 90 deg orientation jump.
+    bad_rot = good.copy()
+    angle = math.radians(90.0)
+    bad_rot[-1, 0, 3:] = [0.0, 0.0, math.sin(angle / 2.0), math.cos(angle / 2.0)]
+    with pytest.raises(AssertionError, match="orientation"):
+        check_loop_seam(bad_rot[:-1], bad_rot[-1], max_pos_m=0.015)
+
+    # Non-finite values must also fail loudly rather than passing NaN comparisons.
+    bad_nan = good.copy()
+    bad_nan[-1, 0, 3] = float("nan")
+    with pytest.raises(AssertionError, match="non-finite"):
+        check_loop_seam(bad_nan[:-1], bad_nan[-1], max_pos_m=0.015)
+
 
 def test_brand_tk1_svg_is_lowercase_and_matches_sibling_robot_repo():
     repo_root = Path(__file__).resolve().parent.parent

@@ -49,6 +49,7 @@ WALK_SPEED = 0.25
 SETTLE_S = 6.0
 LOOP_STRIDES = 3
 SEAM_MAX = 0.015  # metres: RL walking loop must close within 15 mm across all links
+SEAM_ROT_MAX_DEG = 10.0  # degrees: RL walking loop must close orientation within 10 deg across all links
 
 LINK_GROUP = {
     "base": "torso",
@@ -191,7 +192,7 @@ def record(links: list[str]) -> dict:
     steps = [
         max(float(np.linalg.norm(flat[i + 1][l][:3, 3] - flat[i][l][:3, 3])) for l in links) for i in range(span)
     ]
-    seam = check_loop_seam(full[:-1], closing, max_pos_m=SEAM_MAX)
+    seam = check_loop_seam(full[:-1], closing, max_pos_m=SEAM_MAX, max_rot_deg=SEAM_ROT_MAX_DEG)
     print(
         f"loop: {span} frames, {span / FPS:.2f} s, {speed:.3f} m/s, yaw drift {math.degrees(yaw_drift):.2f} deg, "
         f"seam {seam * 1000:.1f} mm against median step {np.median(steps) * 1000:.1f} mm, max {max(steps) * 1000:.1f}"
