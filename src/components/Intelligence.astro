@@ -255,4 +255,11 @@ const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'wa
       white-space: normal;
     }
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.js) .row.shown,
+    .spin {
+      animation: none;
+    }
+  }
 </style>

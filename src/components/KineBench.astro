@@ -238,6 +238,11 @@ const steps = [
 
   /* With motion reduced the deck does not turn by itself: the bar shows which task is up. */
   @media (prefers-reduced-motion: reduce) {
+    .card {
+      transition: none;
+      transform: none;
+    }
+
     .ticks button[aria-current='true'] span::after {
       animation: none;
       transform: scaleX(1);

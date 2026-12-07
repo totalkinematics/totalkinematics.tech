@@ -30,14 +30,20 @@ const ys = orbit.map((p) => p[1]).join(';');
                   <path class="equator back" d="M22 60 A38 11 0 0 1 98 60" />
                   <path class="equator" d="M22 60 A38 11 0 0 0 98 60" />
                   <line class="axis" x1="60" y1="16" x2="60" y2="104" />
-                  <line class="state" x1="60" y1="60" x2="86" y2="38">
-                    <animate attributeName="x2" dur="4s" repeatCount="indefinite" values={xs} />
-                    <animate attributeName="y2" dur="4s" repeatCount="indefinite" values={ys} />
-                  </line>
-                  <circle class="tip" cx="86" cy="38" r="2.6">
-                    <animate attributeName="cx" dur="4s" repeatCount="indefinite" values={xs} />
-                    <animate attributeName="cy" dur="4s" repeatCount="indefinite" values={ys} />
-                  </circle>
+                  <g class="orbit-live">
+                    <line class="state" x1="60" y1="60" x2="86" y2="38">
+                      <animate attributeName="x2" dur="4s" repeatCount="indefinite" values={xs} />
+                      <animate attributeName="y2" dur="4s" repeatCount="indefinite" values={ys} />
+                    </line>
+                    <circle class="tip" cx="86" cy="38" r="2.6">
+                      <animate attributeName="cx" dur="4s" repeatCount="indefinite" values={xs} />
+                      <animate attributeName="cy" dur="4s" repeatCount="indefinite" values={ys} />
+                    </circle>
+                  </g>
+                  <g class="orbit-still">
+                    <line class="state" x1="60" y1="60" x2="86" y2="38" />
+                    <circle class="tip" cx="86" cy="38" r="2.6" />
+                  </g>
                   <circle class="origin" cx="60" cy="60" r="1.8" />
                 </svg>
               )}
@@ -148,6 +154,10 @@ const ys = orbit.map((p) => p[1]).join(';');
     stroke: none;
   }
 
+  .quantum .orbit-still {
+    display: none;
+  }
+
   .systems .ring {
     fill: none;
     stroke: var(--ink-2);
@@ -215,6 +225,14 @@ const ys = orbit.map((p) => p[1]).join(';');
   @media (prefers-reduced-motion: reduce) {
     .art * {
       animation: none !important;
+    }
+
+    .quantum .orbit-live {
+      display: none;
+    }
+
+    .quantum .orbit-still {
+      display: inline;
     }
   }
 </style>

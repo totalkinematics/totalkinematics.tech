@@ -12,7 +12,11 @@ const $ = <T extends Element = HTMLElement>(s: string, el: ParentNode = document
 const $$ = <T extends Element = HTMLElement>(s: string, el: ParentNode = document) => [...el.querySelectorAll<T>(s)];
 
 // Drawings animated in their own markup hold still too.
-if (reduced) $$<SVGSVGElement>('svg').forEach((svg) => svg.pauseAnimations());
+if (reduced)
+  $$<SVGSVGElement>('svg').forEach((svg) => {
+    svg.pauseAnimations();
+    svg.setCurrentTime(0);
+  });
 
 const lenis = reduced ? null : new Lenis({ lerp: 0.11, wheelMultiplier: 0.9 });
 if (lenis) {
