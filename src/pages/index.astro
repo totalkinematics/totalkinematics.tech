@@ -65,4 +65,10 @@ const [tk1, ...others] = designs;
     position: relative;
     z-index: 1;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage {
+      transition: none;
+    }
+  }
 </style>

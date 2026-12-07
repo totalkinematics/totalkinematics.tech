@@ -86,7 +86,11 @@
     width: 180px;
     color: var(--ink-3);
     font-size: 10px;
-    transition: opacity 0.6s;
+    pointer-events: none;
+    user-select: none;
+    transition:
+      opacity 0.6s,
+      visibility 0s linear 0.6s;
   }
 
   .track {
@@ -108,6 +112,7 @@
   :global(.stage-ready) .loader,
   :global(.no-webgl) .loader {
     opacity: 0;
+    visibility: hidden;
   }
 
   :global(.no-webgl) .drag,
@@ -188,6 +193,10 @@
 
     .tick::after {
       animation: none;
+    }
+
+    .loader {
+      transition: none;
     }
 
     .drag,
