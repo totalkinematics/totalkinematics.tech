@@ -226,7 +226,7 @@ function setupDeck() {
   let timer = 0;
   let left = dwells[0] ?? DWELL;
   let since = 0;
-  // The deck waits while off screen, hidden in a background tab, hovered, focused on its toggle, reduced-motion, or paused by the reader.
+  // The deck waits while off screen, hidden in a background tab, hovered, reduced-motion, or paused by the reader.
   const waits = new Set<string>(['screen']);
   if (document.hidden) waits.add('hidden');
   if (reduced) waits.add('motion');
@@ -277,10 +277,9 @@ function setupDeck() {
 
   toggle?.addEventListener('click', () => {
     if (waits.has('user')) {
-      // Explicitly resuming clears hover/focus holds from activating the toggle itself.
+      // Explicitly resuming clears any hover hold from activating the toggle itself.
       waits.delete('user');
       waits.delete('pointer');
-      waits.delete('focus');
       go();
     } else {
       wait('user', true);
@@ -309,15 +308,9 @@ function setupDeck() {
   deck.style.setProperty('--dwell', `${dwells[0] ?? DWELL}ms`);
   deck.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && wait('pointer', true));
   deck.addEventListener('pointerleave', () => wait('pointer', false));
-  // Keyboard focus on a tab holds the deck until resumed via the toggle; focus on the toggle holds only while on it.
+  // Keyboard focus entering any control in the deck pauses rotation until explicitly resumed via the toggle (APG Carousel Pattern).
   deck.addEventListener('focusin', (e) => {
-    const target = e.target as Element;
-    if (!target.matches(':focus-visible')) return;
-    if (target === toggle) wait('focus', true);
-    else wait('user', true);
-  });
-  deck.addEventListener('focusout', (e) => {
-    if (e.target === toggle) wait('focus', false);
+    if (e.target instanceof Element && e.target.matches(':focus-visible')) wait('user', true);
   });
   document.addEventListener('visibilitychange', () => wait('hidden', document.hidden), { signal: pageAbort.signal });
   motion.addEventListener(
