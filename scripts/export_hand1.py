@@ -12,7 +12,6 @@ Writes model.json, model.bin.gz, motion.json and motion.bin.gz. Reads the reposi
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
 
@@ -32,7 +31,7 @@ from cad import forearm as F  # noqa: E402
 from cad import kinematics as K  # noqa: E402
 from cad import parameters as P  # noqa: E402
 from cad import wrist_bay as WB  # noqa: E402
-from tkmodel import MM, Model, Written, pose7, write_motion  # noqa: E402
+from tkmodel import MM, Model, Written, pose7, read_commit_sha, write_motion  # noqa: E402
 
 FPS = 30
 LOOP_S = 5.0
@@ -267,7 +266,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    sha = read_commit_sha(Path.cwd())
 
     angles = loop_angles()
     assert angles[-1] == angles[0], "the loop does not close"

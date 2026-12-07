@@ -39,6 +39,13 @@ GZIP_MAGIC = b"\x1f\x8b"
 FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
+def validate_commit_sha(sha: object) -> str:
+    """Verify `sha` is a full 40-character lowercase hex commit SHA."""
+    if not isinstance(sha, str) or not FULL_SHA.fullmatch(sha):
+        raise ValueError(f"expected a 40-character lowercase hex commit SHA, got {sha!r}")
+    return sha
+
+
 def read_commit_sha(cwd: Path) -> str:
     """Read a full 40-character commit SHA from SNAPSHOT_SHA or git HEAD in `cwd`."""
     snapshot = cwd / "SNAPSHOT_SHA"
@@ -47,9 +54,7 @@ def read_commit_sha(cwd: Path) -> str:
         if snapshot.exists()
         else subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=cwd, text=True).strip()
     )
-    if not FULL_SHA.fullmatch(sha):
-        raise ValueError(f"expected a 40-character lowercase hex commit SHA, got {sha!r}")
-    return sha
+    return validate_commit_sha(sha)
 
 
 def continuous_quaternions(motion: np.ndarray) -> np.ndarray:
@@ -201,7 +206,9 @@ class Model:
     """Collects a model's links and writes model.json and model.bin.gz."""
 
     def __init__(self, repository: str, commit: str) -> None:
-        self.source = {"repository": repository, "commit": commit}
+        if not isinstance(repository, str) or not repository.strip():
+            raise ValueError(f"expected a non-empty repository name, got {repository!r}")
+        self.source = {"repository": repository, "commit": validate_commit_sha(commit)}
         self.blob = Blob()
         self.meshes: list[dict] = []
         self.groups: dict[str, str] = {}
@@ -256,6 +263,7 @@ class Model:
 
     def write(self, out: Path) -> list[str]:
         """Write the model and return its link names in manifest order."""
+        validate_commit_sha(self.source.get("commit"))
         out.mkdir(parents=True, exist_ok=True)
         links = []
         for name in sorted(self.groups):
@@ -306,6 +314,11 @@ def write_motion(
     the frame after the last is the first. `speed` is how fast the floor moves under the model along -X, in m/s.
     A model that does not move has one frame.
     """
+    if not isinstance(source, dict):
+        raise ValueError(f"expected source metadata dict, got {source!r}")
+    if not isinstance(source.get("repository"), str) or not source["repository"].strip():
+        raise ValueError(f"expected a non-empty source repository name, got {source.get('repository')!r}")
+    validate_commit_sha(source.get("commit"))
     motion = np.asarray(motion, np.float32)
     if motion.ndim != 3 or motion.shape[1:] != (len(links), 7):
         raise ValueError(f"motion is {motion.shape}, expected (frames, {len(links)}, 7)")

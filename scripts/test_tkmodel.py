@@ -3,6 +3,7 @@
     uv run --no-project --with numpy --with pytest pytest scripts -q
 """
 
+import ast
 import gzip
 import hashlib
 import math
@@ -15,7 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from tkmodel import GRID, GZIP_MAGIC, Blob, Model, Written, turn  # noqa: E402
+from tkmodel import GRID, GZIP_MAGIC, Blob, Model, Written, turn, write_motion  # noqa: E402
 
 
 def facing(degrees: float) -> np.ndarray:
@@ -86,6 +87,61 @@ def test_read_commit_sha_requires_full_40_hex_sha(tmp_path):
     (tmp_path / "SNAPSHOT_SHA").write_text("not-a-sha\n")
     with pytest.raises(ValueError, match="40"):
         read_commit_sha(tmp_path)
+
+
+@pytest.mark.parametrize("bad_sha", ["167fc7e", "A" * 40, "not-a-sha", "", None])
+def test_model_and_write_motion_reject_invalid_commit_shas(tmp_path, bad_sha):
+    with pytest.raises(ValueError, match="40"):
+        Model("tk1", bad_sha)  # type: ignore[arg-type]
+
+    out = tmp_path / "bad"
+    motion = np.zeros((1, 1, 7), np.float32)
+    motion[0, 0, 6] = 1.0
+    source = {"repository": "tk1", "commit": bad_sha} if bad_sha is not None else {"repository": "tk1"}
+    with pytest.raises(ValueError, match="40"):
+        write_motion(out, source, "test", ["base"], motion, 50)
+    assert not (out / "motion.json").exists()
+    assert not (out / "motion.bin.gz").exists()
+
+
+def test_write_motion_accepts_full_40_hex_commit_sha(tmp_path):
+    full = "167fc7ea797dfa9ff0da4bd24c9c9eb73943a87b"
+    motion = np.zeros((1, 1, 7), np.float32)
+    motion[0, 0, 6] = 1.0
+    write_motion(tmp_path, {"repository": "tk1", "commit": full}, "test", ["base"], motion, 50)
+    written = Written(tmp_path)
+    assert written.header["source"] == {"repository": "tk1", "commit": full}
+
+
+@pytest.mark.parametrize(
+    "script_name",
+    ["export_robot.py", "export_scene.py", "export_hand1.py", "export_glove1.py", "export_dog1.py"],
+)
+def test_exporters_use_read_commit_sha_instead_of_raw_git(script_name):
+    script = Path(__file__).resolve().parent / script_name
+    tree = ast.parse(script.read_text(encoding="utf-8"), filename=str(script))
+
+    imports_read_commit_sha = any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "tkmodel"
+        and any(alias.name == "read_commit_sha" for alias in node.names)
+        for node in ast.walk(tree)
+    )
+    calls_read_commit_sha = any(
+        isinstance(node, ast.Call)
+        and (
+            (isinstance(node.func, ast.Name) and node.func.id == "read_commit_sha")
+            or (isinstance(node.func, ast.Attribute) and node.func.attr == "read_commit_sha")
+        )
+        for node in ast.walk(tree)
+    )
+    calls_git_rev_parse = any(
+        isinstance(node, ast.Constant) and node.value == "rev-parse" for node in ast.walk(tree)
+    )
+
+    assert imports_read_commit_sha, f"{script_name} must import read_commit_sha from tkmodel"
+    assert calls_read_commit_sha, f"{script_name} must call read_commit_sha(...)"
+    assert not calls_git_rev_parse, f"{script_name} must not bypass read_commit_sha with raw git rev-parse"
 
 
 def test_continuous_quaternions_removes_antipodal_sign_flips():

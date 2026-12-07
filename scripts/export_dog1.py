@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import math
-import subprocess
 import sys
 from pathlib import Path
 
@@ -37,7 +36,7 @@ from OCP.BRepBndLib import BRepBndLib
 sys.path.insert(0, str(Path.cwd()))
 sys.path.insert(0, str(Path(__file__).parent))
 
-from tkmodel import MM, Model, Written, drawing_lines, pose7, tessellate, write_motion  # noqa: E402
+from tkmodel import MM, Model, Written, drawing_lines, pose7, read_commit_sha, tessellate, write_motion  # noqa: E402
 
 from cad import build_battery, build_capstan, build_carrier, build_chassis, build_ebox, build_hip, build_leg  # noqa: E402
 from cad import check_motor_clearance  # noqa: E402
@@ -718,7 +717,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    sha = read_commit_sha(Path.cwd())
     source = {"repository": "dog1", "commit": sha}
 
     model, mj, pins = build_geometry(sha)

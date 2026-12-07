@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import math
-import subprocess
 import sys
 from pathlib import Path
 
@@ -33,7 +32,7 @@ from cad import check  # noqa: E402
 from cad import kinematics as K  # noqa: E402
 from cad import parameters as P  # noqa: E402
 from cad import parts  # noqa: E402
-from tkmodel import MM, Model, Written, drawing_lines, pose7, tessellate, write_motion  # noqa: E402
+from tkmodel import MM, Model, Written, drawing_lines, pose7, read_commit_sha, tessellate, write_motion  # noqa: E402
 
 SIZE = P.SIZES[0]
 HAND = P.HANDS[SIZE]
@@ -349,7 +348,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    sha = read_commit_sha(Path.cwd())
 
     links = build_model(sha).write(args.out)
     manifest = Written(args.out).manifest
