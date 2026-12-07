@@ -140,3 +140,26 @@ def test_brand_tk1_svg_is_lowercase_and_matches_sibling_robot_repo():
             upstream = sibling_brand / svg.name
             if upstream.exists():
                 assert svg.read_bytes() == upstream.read_bytes(), f"{svg.name} drifted from robot/assets/brand/"
+
+
+def test_lowercase_tk_naming_and_no_legacy_names():
+    import re
+
+    repo_root = Path(__file__).resolve().parent.parent
+    forbidden = re.compile(r"\b(TK1|TK2|tkdog|tkbench|tkhand)\b")
+    checked_paths = [
+        repo_root / "README.md",
+        *(repo_root / "src").rglob("*"),
+        *(repo_root / "scripts").glob("*.mjs"),
+        *(repo_root / "scripts").glob("*.py"),
+    ]
+    offenders: list[str] = []
+    for path in checked_paths:
+        if not path.is_file() or path.name == "test_tkmodel.py":
+            continue
+        text = path.read_text(encoding="utf-8")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            # Allow Python environment variable prefixes like TK1_MCP_LOG.
+            if forbidden.search(line) and "TK1_" not in line:
+                offenders.append(f"{path.relative_to(repo_root)}:{lineno}: {line.strip()}")
+    assert not offenders, "Found uppercase or legacy repo names:\n" + "\n".join(offenders)
