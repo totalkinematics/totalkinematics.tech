@@ -213,6 +213,7 @@ const steps = [
   }
 
   :global(.no-js) .deck-bar,
+  :global(.no-js) .deck-toggle,
   :global(.no-js) .ticks {
     display: none;
   }
@@ -339,7 +340,8 @@ const steps = [
 
   /* With motion reduced the deck does not turn by itself: the bar shows which task is up. */
   @media (prefers-reduced-motion: reduce) {
-    .deck-bar {
+    .deck-bar,
+    .deck-toggle {
       display: none;
     }
 
