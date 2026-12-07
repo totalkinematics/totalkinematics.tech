@@ -103,6 +103,31 @@ def test_continuous_quaternions_removes_antipodal_sign_flips():
     assert fixed[1, 0, 6] > 0.0 and fixed[2, 0, 6] > 0.0
 
 
+def test_check_loop_seam_enforces_position_and_quaternion_closure():
+    from tkmodel import check_loop_seam
+
+    good = np.array(
+        [
+            [[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]],
+            [[0.01, 0.0, 0.0, 0.0, 0.0, 0.05, 0.9987]],
+            [[0.002, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]],  # closing frame: 2 mm from frame 0
+        ],
+        dtype=np.float64,
+    )
+    seam_m = check_loop_seam(good[:-1], good[-1], max_pos_m=0.015)
+    assert seam_m == pytest.approx(0.002, abs=1e-9)
+
+    bad_pos = good.copy()
+    bad_pos[-1, 0, 0] = 0.05  # 50 mm gap
+    with pytest.raises(AssertionError, match="seam"):
+        check_loop_seam(bad_pos[:-1], bad_pos[-1], max_pos_m=0.015)
+
+    bad_quat = good.copy()
+    bad_quat[1, 0, 3:] *= -1.0  # antipodal jump on wrap to frame 0
+    with pytest.raises(AssertionError, match="quaternion"):
+        check_loop_seam(bad_quat[:-1], bad_quat[-1], max_pos_m=0.015)
+
+
 def test_brand_tk1_svg_is_lowercase_and_matches_sibling_robot_repo():
     repo_root = Path(__file__).resolve().parent.parent
     tk1_svg = (repo_root / "public" / "brand" / "tk1.svg").read_text()

@@ -61,6 +61,15 @@ def continuous_quaternions(motion: np.ndarray) -> np.ndarray:
     return out
 
 
+def check_loop_seam(motion: np.ndarray, closing: np.ndarray, max_pos_m: float) -> float:
+    """Verify a looping clip's closing frame matches frame 0 within `max_pos_m` and has positive wrap quaternion dot."""
+    seam = float(np.linalg.norm(closing[:, :3] - motion[0, :, :3], axis=-1).max())
+    assert seam <= max_pos_m, f"walking loop seam {seam * 1000:.2f} mm exceeds {max_pos_m * 1000:.1f} mm"
+    wrap_dot = float(np.sum(motion[-1, :, 3:] * motion[0, :, 3:], axis=-1).min())
+    assert wrap_dot > 0.0, f"walking loop has an antipodal quaternion flip at the wrap seam (min dot {wrap_dot:.4f})"
+    return seam
+
+
 class Blob:
     def __init__(self) -> None:
         self.chunks: list[bytes] = []

@@ -8,18 +8,64 @@ import { fileURLToPath } from 'node:url';
 
 export const TOKEN = '{inline-scripts}';
 
+// Executable inline script types governed by CSP script-src (HTML living standard).
+const EXECUTABLE_SCRIPT_TYPES = new Set([
+  '',
+  'module',
+  'importmap',
+  'speculationrules',
+  'text/javascript',
+  'application/javascript',
+  'text/ecmascript',
+  'application/ecmascript',
+  'text/jscript',
+  'text/livescript',
+  'text/x-javascript',
+  'application/x-javascript',
+  'text/x-ecmascript',
+  'application/x-ecmascript',
+  'text/javascript1.0',
+  'text/javascript1.1',
+  'text/javascript1.2',
+  'text/javascript1.3',
+  'text/javascript1.4',
+  'text/javascript1.5',
+]);
+
+/** Parse HTML start-tag attributes cleanly, keeping quoted attribute values out of attribute-name matching. */
+function parseAttributes(raw) {
+  const attrs = new Map();
+  for (const match of raw.matchAll(/([a-zA-Z_:][^\s=/>]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) {
+    const attrName = match[1].toLowerCase();
+    const attrValue = match[2] ?? match[3] ?? match[4] ?? '';
+    if (!attrs.has(attrName)) attrs.set(attrName, attrValue);
+  }
+  return attrs;
+}
+
 /** The 'sha256-…' source for each distinct inline script in these pages. Throws on what the policy blocks and no
  * hash can allow: an event handler attribute or a javascript: link. */
 export function inlineScriptSources(pages) {
   const sources = new Set();
   for (const { name, html } of pages) {
-    for (const [, attributes, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
-      if (/(?:^|\s)src\s*=/i.test(attributes)) continue;  // not data-src: that script is inline and needs its hash
+    for (const [, attributes, body] of html.matchAll(/<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>/gi)) {
+      const attrs = parseAttributes(attributes);
+      if (attrs.has('src')) continue;
+      const type = (attrs.get('type') ?? '').trim().toLowerCase().split(';')[0].trim();
+      if (!EXECUTABLE_SCRIPT_TYPES.has(type)) continue;
       sources.add(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`);
     }
-    const handler = html.match(/<[a-z][^>]*?\son[a-z]+\s*=/i);
-    if (handler) throw new Error(`${name}: the policy blocks the event handler in ${handler[0].slice(0, 80)}`);
-    if (/\shref\s*=\s*["']?\s*javascript:/i.test(html)) throw new Error(`${name}: the policy blocks javascript: links`);
+    for (const [tag, , attributes] of html.matchAll(/<([a-z][a-z0-9:-]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
+      const attrs = parseAttributes(attributes);
+      for (const [attrName, attrValue] of attrs) {
+        if (/^on[a-z]+$/.test(attrName)) {
+          throw new Error(`${name}: the policy blocks the event handler in ${tag.slice(0, 80)}`);
+        }
+        if (attrName === 'href' && /^\s*javascript:/i.test(attrValue)) {
+          throw new Error(`${name}: the policy blocks javascript: links`);
+        }
+      }
+    }
   }
   return [...sources].sort();
 }

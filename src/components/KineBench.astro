@@ -9,7 +9,11 @@ const scored: Record<string, string> = {
   'sort-two': 'Is each block on the pad of its own colour?',
   'walk-to-ball': 'Did it stop within half a metre of the ball?',
 };
-const tasks = bench.oracle.map((e) => ({ id: e.task, instruction: e.instruction.split(' Answer with')[0], check: scored[e.task] }));
+const tasks = bench.oracle.map((e) => {
+  const check = scored[e.task];
+  if (!check) throw new Error(`KineBench.astro: missing scored description for task "${e.task}"`);
+  return { id: e.task, instruction: e.instruction.split(' Answer with')[0], check };
+});
 const steps = [
   { n: '01', title: 'A task', body: 'A scene and an instruction, drawn from a seed.' },
   { n: '02', title: 'It sees', body: '`look` returns camera photos. `locate` turns a depth pixel into metres.' },

@@ -20,6 +20,24 @@ test('an inline script with a data-src attribute still gets its hash', () => {
   assert.equal(sources.length, 1);
 });
 
+test('src= inside a quoted attribute value does not skip hashing an inline script', () => {
+  const sources = inlineScriptSources([{ name: 'a', html: `<script data-info="foo src=bar">${SWAP}</script>` }]);
+  assert.deepEqual(sources, [hash(SWAP)]);
+});
+
+test('non-executable JSON data script blocks are not hashed, while module and importmap scripts are', () => {
+  const html = [
+    '<script type="application/ld+json">{"@type":"Organization"}</script>',
+    '<script type="application/json">{"a":1}</script>',
+    '<script type="module">console.log(1);</script>',
+    '<script type="importmap">{"imports":{}}</script>',
+  ].join('');
+  assert.deepEqual(
+    inlineScriptSources([{ name: 'a', html }]),
+    [hash('console.log(1);'), hash('{"imports":{}}')].sort(),
+  );
+});
+
 test('a script changed by one character gets a new hash', () => {
   const [before] = inlineScriptSources([{ name: 'a', html: `<script>${SWAP}</script>` }]);
   const [after] = inlineScriptSources([{ name: 'a', html: `<script>${SWAP.replace('js', 'JS')}</script>` }]);

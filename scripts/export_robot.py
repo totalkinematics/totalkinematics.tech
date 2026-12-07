@@ -12,6 +12,7 @@ Writes model.json and model.bin.gz (geometry), motion.json and motion.bin.gz (th
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import sys
 from pathlib import Path
@@ -30,12 +31,24 @@ from lowlevel.safety import Mode  # noqa: E402
 from sim.world import SimRobot  # noqa: E402
 from spec.kinematics import link_transforms  # noqa: E402
 from spec.robot import CONTROL_RATE_HZ  # noqa: E402
-from tkmodel import MM, Model, heading, pose7, read_commit_sha, tessellate, turn, write_motion  # noqa: E402
+from tkmodel import (  # noqa: E402
+    MM,
+    Model,
+    check_loop_seam,
+    continuous_quaternions,
+    heading,
+    pose7,
+    read_commit_sha,
+    tessellate,
+    turn,
+    write_motion,
+)
 
 FPS = 50
 WALK_SPEED = 0.25
 SETTLE_S = 6.0
 LOOP_STRIDES = 3
+SEAM_MAX = 0.015  # metres: RL walking loop must close within 15 mm across all links
 
 LINK_GROUP = {
     "base": "torso",
@@ -172,16 +185,18 @@ def record(links: list[str]) -> dict:
         return spin @ out
 
     flat = [{link: flatten(f[link], i) for link in links} for i, f in enumerate(frames)]
-    seam = max(float(np.linalg.norm(flat[-1][l][:3, 3] - flat[0][l][:3, 3])) for l in links)
+    full = continuous_quaternions(np.array([[pose7(f[link]) for link in links] for f in flat], np.float64))
+    motion = full[:-1].astype(np.float32)
+    closing = full[-1]
     steps = [
         max(float(np.linalg.norm(flat[i + 1][l][:3, 3] - flat[i][l][:3, 3])) for l in links) for i in range(span)
     ]
+    seam = check_loop_seam(full[:-1], closing, max_pos_m=SEAM_MAX)
     print(
         f"loop: {span} frames, {span / FPS:.2f} s, {speed:.3f} m/s, yaw drift {math.degrees(yaw_drift):.2f} deg, "
         f"seam {seam * 1000:.1f} mm against median step {np.median(steps) * 1000:.1f} mm, max {max(steps) * 1000:.1f}"
     )
 
-    motion = np.array([[pose7(f[link]) for link in links] for f in flat[:-1]], np.float32)
     return {
         "motion": motion,
         "speed": speed,
@@ -200,7 +215,7 @@ def export_motion(out: Path, links: list[str], sha: str) -> None:
         clip["motion"],
         FPS,
         clip["speed"],
-        extra={"gaitPeriod": GAIT_PERIOD},
+        extra={"gaitPeriod": GAIT_PERIOD, "seamMm": round(clip["seam_mm"], 2)},
     )
 
 
@@ -212,7 +227,12 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     sha = read_commit_sha(Path.cwd())
     if args.motion_only:
-        links = sorted({item.link for item in assembly.placed_items()})
+        manifest_path = args.out / "model.json"
+        if not manifest_path.exists():
+            raise FileNotFoundError(f"--motion-only requires an existing {manifest_path}")
+        links = [link["name"] for link in json.loads(manifest_path.read_text())["links"]]
+        unknown = set(links) - set(LINK_GROUP)
+        assert not unknown, f"{manifest_path} lists unknown links: {sorted(unknown)}"
     else:
         links = export_geometry(args.out, sha)
     export_motion(args.out, links, sha)

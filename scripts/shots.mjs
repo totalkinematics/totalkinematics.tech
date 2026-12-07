@@ -39,8 +39,9 @@ async function run(name, viewport, targets) {
     await page.screenshot({ path: `${out}/${name}-${label}.png`, timeout: 120000 });
     console.log(`${name}-${label}`);
   }
-  if (errors.length) console.log(`${name} errors:\n  ${errors.join('\n  ')}`);
+  if (errors.length) console.error(`${name} errors:\n  ${errors.join('\n  ')}`);
   await page.close();
+  return errors.length;
 }
 
 const desktop = [
@@ -63,8 +64,10 @@ const desktop = [
 ];
 
 const only = process.env.ONLY;
-await run('desktop', { width: 1440, height: 900 }, only ? desktop.filter(([l]) => l.includes(only)) : desktop);
+let totalErrors = 0;
+totalErrors += await run('desktop', { width: 1440, height: 900 }, only ? desktop.filter(([l]) => l.includes(only)) : desktop);
 if (!only) {
-  await run('mobile', { width: 390, height: 844 }, desktop.slice(0, 12));
+  totalErrors += await run('mobile', { width: 390, height: 844 }, desktop.slice(0, 12));
 }
 await browser.close();
+if (totalErrors) process.exitCode = 1;

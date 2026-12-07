@@ -130,19 +130,34 @@ await check('cloudflare-beacon', async () => {
   if (!sent) return "Cloudflare's analytics beacon did not report";
 });
 
+/** Count bright foreground pixels inside a rectangle of a screenshot (e.g. rendered robot geometry). */
+async function brightPixels(page, rect, threshold = 40) {
+  const { data, info } = await sharp(await page.screenshot()).extract(rect).raw().toBuffer({ resolveWithObject: true });
+  let count = 0;
+  for (let i = 0; i < data.length; i += info.channels) {
+    if (data[i] > threshold || data[i + 1] > threshold || data[i + 2] > threshold) count++;
+  }
+  return count;
+}
+
 await check('context-restored', async () => {
   const page = await open();
   await ready(page);
-  // Above the floor's far edge, right of the title: the stage's clear colour.
+  // Above the floor's far edge, right of the title: the stage's clear colour, plus the hero robot area.
+  const heroRect = { left: 500, top: 80, width: 850, height: 760 };
   const before = await pixel(page, 1380, 160);
+  const brightBefore = await brightPixels(page, heroRect);
   const lose = await page.evaluateHandle(() => window.tkStage.renderer.getContext().getExtension('WEBGL_lose_context'));
   await page.evaluate((e) => e.loseContext(), lose);
   await page.waitForTimeout(500);
   await page.evaluate((e) => e.restoreContext(), lose);
   await page.waitForTimeout(2500);
   const after = await pixel(page, 1380, 160);
+  const brightAfter = await brightPixels(page, heroRect);
   await page.close();
   if (after.some((v, i) => Math.abs(v - before[i]) > 2)) return `background ${after} after the context came back, ${before} before`;
+  if (brightBefore < 1000) return `too few robot pixels before loss (${brightBefore})`;
+  if (brightAfter < brightBefore * 0.5) return `robot geometry did not redraw after restore (${brightAfter} bright px vs ${brightBefore} before)`;
 });
 
 await check('load-retried', async () => {
@@ -268,6 +283,98 @@ await check('shared-materials', async () => {
   await page.close();
   const many = Object.entries(counts).filter(([, n]) => n > 3);
   if (many.length) return many.map(([name, n]) => `${name} has ${n} materials`).join(', ');
+});
+
+await check('short-viewport', async () => {
+  const page = await open({ viewport: { width: 1440, height: 600 }, reducedMotion: 'reduce' });
+  await page.goto(url, { waitUntil: 'load' });
+  const m = await page.evaluate(() => {
+    const intel = document.querySelector('#intelligence');
+    intel.scrollIntoView();
+    const wrap = intel.querySelector('.wrap').getBoundingClientRect();
+    const h2 = intel.querySelector('h2').getBoundingClientRect();
+    const con = intel.querySelector('.console').getBoundingClientRect();
+    const nav = document.querySelector('[data-nav] .bar').getBoundingClientRect();
+    return { h2Top: h2.top, navBottom: nav.bottom, conBottom: con.bottom, wrapBottom: wrap.bottom };
+  });
+  await page.close();
+  if (m.h2Top < m.navBottom) return `#intelligence heading top (${Math.round(m.h2Top)}) overlaps navbar bottom (${Math.round(m.navBottom)})`;
+  if (m.conBottom > m.wrapBottom + 1) return `#intelligence console bottom (${Math.round(m.conBottom)}) clips viewport (${Math.round(m.wrapBottom)})`;
+});
+
+await check('mobile-mission', async () => {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) {
+    const page = await open({ viewport, reducedMotion: 'reduce' });
+    await page.goto(url, { waitUntil: 'load' });
+    const gap = await page.evaluate(() => {
+      const items = [...document.querySelectorAll('#mission ol li')].map((li) => li.getBoundingClientRect());
+      return items[1].top - items[0].bottom;
+    });
+    await page.close();
+    if (gap < 16) return `at ${viewport.width}x${viewport.height}, #mission items do not stack cleanly (vertical gap ${Math.round(gap)} px)`;
+  }
+});
+
+await check('no-js-reduced', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false, reducedMotion: 'reduce' });
+  const page = await ctx.newPage();
+  await page.goto(url, { waitUntil: 'load' });
+  const noJs = await page.evaluate(() => ({
+    loader: getComputedStyle(document.querySelector('.loader')).display,
+    drag: getComputedStyle(document.querySelector('.drag')).display,
+    live: getComputedStyle(document.querySelector('.quantum .orbit-live')).display,
+    still: getComputedStyle(document.querySelector('.quantum .orbit-still')).display,
+  }));
+  const art = page.locator('.art.quantum');
+  await art.scrollIntoViewIfNeeded();
+  const s1 = await art.screenshot();
+  await page.waitForTimeout(600);
+  const s2 = await art.screenshot();
+  await ctx.close();
+  if (noJs.loader !== 'none' || noJs.drag !== 'none') return `no-js left loader=${noJs.loader}, drag=${noJs.drag}`;
+  if (noJs.live !== 'none' || noJs.still === 'none' || !s1.equals(s2)) return 'Bloch sphere animated under no-js + reduced-motion';
+
+  const red = await open({ reducedMotion: 'reduce' });
+  await red.goto(url, { waitUntil: 'load' });
+  const anims = await red.evaluate(() => ({
+    row: getComputedStyle(document.querySelector('#intelligence .row.shown')).animationName,
+    spin: getComputedStyle(document.querySelector('#intelligence .spin')).animationName,
+    card: getComputedStyle(document.querySelector('#kinebench .card')).transitionDuration,
+  }));
+  await red.close();
+  if (anims.row !== 'none' || anims.spin !== 'none' || anims.card !== '0s') return `reduced-motion left animations: ${JSON.stringify(anims)}`;
+});
+
+await check('kinebench-a11y', async () => {
+  const page = await open({ reducedMotion: 'reduce' });
+  await page.goto(url, { waitUntil: 'load' });
+  const info = await page.evaluate(() => {
+    const ticks = document.querySelector('#kinebench .ticks');
+    const tab = ticks.querySelector('button');
+    const scroll = document.querySelector('.hero .scroll');
+    const navSvg = document.querySelector('[data-nav] .brand svg');
+    return {
+      role: ticks.getAttribute('role'),
+      tabRole: tab.getAttribute('role'),
+      tabH: tab.getBoundingClientRect().height,
+      scrollW: scroll.getBoundingClientRect().width,
+      navHidden: navSvg.getAttribute('aria-hidden'),
+    };
+  });
+  await page.locator('#kb-tab-0').focus();
+  await page.keyboard.press('ArrowRight');
+  const afterKey = await page.evaluate(() => ({
+    selected: document.querySelector('#kb-tab-1').getAttribute('aria-selected'),
+    status: document.querySelector('[data-deck-status]').textContent,
+  }));
+  await page.click('[data-nav-link][href="#mission"]');
+  const anchor = await page.evaluate(() => ({ hash: location.hash, tag: document.activeElement?.tagName }));
+  await page.close();
+  if (info.role !== 'tablist' || info.tabRole !== 'tab') return `bad KineBench roles: ${JSON.stringify(info)}`;
+  if (info.tabH < 24 || info.scrollW < 24) return `target below 24px: tabH=${info.tabH}, scrollW=${info.scrollW}`;
+  if (info.navHidden !== 'true') return 'Nav Lockup SVG missing aria-hidden="true"';
+  if (afterKey.selected !== 'true' || !afterKey.status) return `keyboard tab switch failed: ${JSON.stringify(afterKey)}`;
+  if (anchor.hash !== '#mission' || anchor.tag !== 'H2') return `anchor nav failed: ${JSON.stringify(anchor)}`;
 });
 
 await browser.close();
