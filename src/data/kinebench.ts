@@ -81,9 +81,16 @@ export function scoredCheck(episode: KineBenchEpisode): string {
 }
 
 export function buildKineBenchTasks(episodes: readonly KineBenchEpisode[]): KineBenchTaskCard[] {
-  return episodes.map((e) => ({
-    id: e.task,
-    instruction: e.instruction.split(' Answer with')[0],
-    check: scoredCheck(e),
-  }));
+  const seen = new Set<string>();
+  return episodes.map((e) => {
+    if (seen.has(e.task)) {
+      throw new Error(`kinebench: duplicate task ${JSON.stringify(e.task)}`);
+    }
+    seen.add(e.task);
+    return {
+      id: e.task,
+      instruction: e.instruction.split(' Answer with')[0],
+      check: scoredCheck(e),
+    };
+  });
 }

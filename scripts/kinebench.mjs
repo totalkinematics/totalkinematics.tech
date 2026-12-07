@@ -87,15 +87,27 @@ if (episodes.oracle.length === 0) {
 if (episodes.null.length === 0) {
   throw new Error('null episodes file contains no episodes');
 }
+const oracleTasks = new Set();
 for (const ep of episodes.oracle) {
   if (ep.success !== true) {
     throw new Error(`oracle episode "${ep.task}" failed: ${ep.detail} (the task is broken upstream; see docs/kinebench.md)`);
   }
+  if (oracleTasks.has(ep.task)) {
+    throw new Error(`oracle episodes file contains duplicate task "${ep.task}"`);
+  }
+  oracleTasks.add(ep.task);
 }
+buildKineBenchTasks(episodes.oracle);
 const nullTasks = new Set();
 for (const ep of episodes.null) {
   if (typeof ep.success !== 'boolean') {
     throw new Error(`null episode "${ep.task}" is missing a boolean success score`);
+  }
+  if (ep.success !== false) {
+    throw new Error(`null episode "${ep.task}" unexpectedly succeeded: ${ep.detail}`);
+  }
+  if (nullTasks.has(ep.task)) {
+    throw new Error(`null episodes file contains duplicate task "${ep.task}"`);
   }
   nullTasks.add(ep.task);
 }
@@ -104,7 +116,23 @@ for (const ep of episodes.oracle) {
     throw new Error(`null episodes file is missing task "${ep.task}"`);
   }
 }
-buildKineBenchTasks(episodes.oracle);
+for (const ep of episodes.null) {
+  if (!oracleTasks.has(ep.task)) {
+    throw new Error(`null episodes file contains unexpected task "${ep.task}"`);
+  }
+}
+if (episodes.null.length !== episodes.oracle.length) {
+  throw new Error(`null episodes count (${episodes.null.length}) does not match oracle (${episodes.oracle.length})`);
+}
+for (let i = 0; i < episodes.oracle.length; i++) {
+  const o = episodes.oracle[i];
+  const n = episodes.null[i];
+  if (n.task !== o.task || n.seed !== o.seed || n.instruction !== o.instruction) {
+    throw new Error(
+      `null episode #${i} (${n.task}, seed ${n.seed}) does not match oracle (${o.task}, seed ${o.seed})`,
+    );
+  }
+}
 const data = { source: { repository: 'tk1', commit }, ...episodes };
 writeFileSync(outPath, `${JSON.stringify(data, null, 1)}\n`);
 console.log(Object.entries(episodes).map(([k, v]) => `${k}: ${v.filter((e) => e.success).length}/${v.length} pass`).join(', '));

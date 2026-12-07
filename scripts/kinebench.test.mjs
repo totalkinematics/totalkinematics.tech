@@ -20,6 +20,7 @@ const EPISODE = JSON.stringify({
   robot_seconds: 15.8,
   calls: [{ tool: 'stand', t: 2.8, reply: 'Done: standing' }],
 });
+const NULL_EPISODE = EPISODE.replace('"success":true', '"success":false');
 
 test('kinebench.mjs records tk1 40-char commit metadata when --commit is passed', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'kb-'));
@@ -28,7 +29,7 @@ test('kinebench.mjs records tk1 40-char commit metadata when --commit is passed'
   const out = join(dir, 'kinebench.json');
   const sha = '167fc7ea797dfa9ff0da4bd24c9c9eb73943a87b';
   await writeFile(oracle, `${EPISODE}\n`);
-  await writeFile(none, `${EPISODE.replace('"success":true', '"success":false')}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
 
   execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { encoding: 'utf8' });
   const written = JSON.parse(await readFile(out, 'utf8'));
@@ -44,7 +45,7 @@ test('kinebench.mjs rejects short commit SHAs', async () => {
   const none = join(dir, 'null.jsonl');
   const out = join(dir, 'kinebench.json');
   await writeFile(oracle, `${EPISODE}\n`);
-  await writeFile(none, `${EPISODE}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
 
   assert.throws(
     () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', '167fc7e', '--out', out], { stdio: 'pipe' }),
@@ -60,7 +61,7 @@ test('kinebench.mjs reads 40-char SNAPSHOT_SHA from --repo', async () => {
   const sha = 'a'.repeat(40);
   await writeFile(join(dir, 'SNAPSHOT_SHA'), `${sha}\n`);
   await writeFile(oracle, `${EPISODE}\n`);
-  await writeFile(none, `${EPISODE}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
 
   execFileSync(process.execPath, [SCRIPT, oracle, none, '--repo', dir, '--out', out], { encoding: 'utf8' });
   const written = JSON.parse(await readFile(out, 'utf8'));
@@ -74,7 +75,7 @@ test('kinebench.mjs requires provenance and rejects missing flag values or extra
   const out = join(dir, 'kinebench.json');
   const sha = 'b'.repeat(40);
   await writeFile(oracle, `${EPISODE}\n`);
-  await writeFile(none, `${EPISODE}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
 
   // Neither --commit nor --repo must fail (provenance is required).
   assert.throws(
@@ -176,7 +177,7 @@ test('scoredCheck derives Scored copy from episode data and rejects mismatched o
   const none = join(dir, 'null.jsonl');
   const out = join(dir, 'kinebench.json');
   await writeFile(oracle, `${EPISODE.replace('yellow block and hold', 'red block and hold')}\n`);
-  await writeFile(none, `${EPISODE}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
   assert.throws(
     () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', 'c'.repeat(40), '--out', out], { stdio: 'pipe' }),
     /does not match/i,
@@ -200,7 +201,7 @@ test('kinebench.mjs rejects failed or empty oracle episodes without writing --ou
     calls: [{ tool: 'stand', t: 2.8, reply: 'Done: standing' }],
   });
   await writeFile(oracle, `${failedOracle}\n`);
-  await writeFile(none, `${EPISODE}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
 
   assert.throws(
     () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
@@ -265,10 +266,60 @@ test('kinebench.mjs rejects empty, unscored, or incomplete null episodes without
   assert.equal(existsSync(out), false);
 
   // Missing oracle task in null.jsonl must fail without writing --out.
-  await writeFile(none, `${EPISODE.replace('"success":true', '"success":false')}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
   assert.throws(
     () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
     /null episodes file is missing task "count"/i,
   );
   assert.equal(existsSync(out), false);
+});
+
+test('kinebench.mjs rejects passing null episodes, duplicate task IDs, and oracle/null mismatches', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'kb-dup-'));
+  const oracle = join(dir, 'oracle.jsonl');
+  const none = join(dir, 'null.jsonl');
+  const out = join(dir, 'kinebench.json');
+  const sha = 'f'.repeat(40);
+  const seed1Oracle = JSON.stringify({ ...JSON.parse(EPISODE), seed: 1 });
+  const seed1Null = JSON.stringify({ ...JSON.parse(NULL_EPISODE), seed: 1 });
+
+  // Passing oracle.jsonl as null.jsonl (success: true in null) must fail without writing --out.
+  await writeFile(oracle, `${EPISODE}\n`);
+  await writeFile(none, `${EPISODE}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /null episode "pick-named" unexpectedly succeeded/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // Duplicate task IDs in oracle.jsonl (multi-seed run) must fail without writing --out.
+  await writeFile(oracle, `${EPISODE}\n${seed1Oracle}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n${seed1Null}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /duplicate task "pick-named"/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // Duplicate task IDs in null.jsonl must fail without writing --out.
+  await writeFile(oracle, `${EPISODE}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n${seed1Null}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /duplicate task "pick-named"/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // Seed or instruction mismatch between oracle and null must fail without writing --out.
+  await writeFile(oracle, `${EPISODE}\n`);
+  await writeFile(none, `${seed1Null}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /does not match oracle/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // buildKineBenchTasks itself must also reject duplicate task IDs directly.
+  const epObj = JSON.parse(EPISODE);
+  assert.throws(() => buildKineBenchTasks([epObj, { ...epObj }]), /duplicate task/i);
 });
