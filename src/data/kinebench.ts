@@ -17,7 +17,10 @@ export interface KineBenchTaskCard {
  * can never silently drift from kinebench.json after a seed or task change.
  */
 export function scoredCheck(episode: KineBenchEpisode): string {
-  const { task, instruction, detail } = episode;
+  const { task, instruction, detail, success } = episode;
+  if (success === false) {
+    throw new Error(`oracle episode "${task}" failed: ${detail} (the task is broken upstream; see docs/kinebench.md)`);
+  }
   switch (task) {
     case 'pick-named': {
       const m = /^Pick up the (.+?) and hold it\.$/.exec(instruction);

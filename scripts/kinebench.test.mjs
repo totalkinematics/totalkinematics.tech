@@ -1,6 +1,7 @@
 // node --test scripts/*.test.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -179,5 +180,51 @@ test('scoredCheck derives Scored copy from episode data and rejects mismatched o
   assert.throws(
     () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', 'c'.repeat(40), '--out', out], { stdio: 'pipe' }),
     /does not match/i,
+  );
+  assert.equal(existsSync(out), false);
+});
+
+test('kinebench.mjs rejects failed or empty oracle episodes without writing --out', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'kb-fail-'));
+  const oracle = join(dir, 'oracle.jsonl');
+  const none = join(dir, 'null.jsonl');
+  const out = join(dir, 'kinebench.json');
+  const sha = 'd'.repeat(40);
+  const failedOracle = JSON.stringify({
+    task: 'pick-named',
+    seed: 0,
+    instruction: 'Pick up the yellow block and hold it.',
+    success: false,
+    detail: 'the yellow block is not held up',
+    robot_seconds: 15.8,
+    calls: [{ tool: 'stand', t: 2.8, reply: 'Done: standing' }],
+  });
+  await writeFile(oracle, `${failedOracle}\n`);
+  await writeFile(none, `${EPISODE}\n`);
+
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /oracle episode "pick-named" failed/,
+  );
+  assert.equal(existsSync(out), false);
+
+  await writeFile(oracle, '\n');
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /no episodes/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  assert.throws(
+    () =>
+      buildKineBenchTasks([
+        {
+          task: 'pick-named',
+          instruction: 'Pick up the yellow block and hold it.',
+          detail: 'the yellow block is not held up',
+          success: false,
+        },
+      ]),
+    /oracle episode "pick-named" failed/,
   );
 });

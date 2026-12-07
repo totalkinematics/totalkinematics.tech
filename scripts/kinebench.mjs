@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scoredCheck } from '../src/data/kinebench.ts';
+import { buildKineBenchTasks } from '../src/data/kinebench.ts';
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const USAGE =
@@ -66,8 +66,8 @@ function parseArgs(argv) {
 
 const read = (path) =>
   readFileSync(path, 'utf8')
-    .split('\n')
-    .filter(Boolean)
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
     .map((line) => JSON.parse(line))
     .map((e) => ({
       task: e.task,
@@ -81,9 +81,15 @@ const read = (path) =>
 
 const { oracle, none, commit, out: outPath } = parseArgs(process.argv.slice(2));
 const episodes = { oracle: read(oracle), null: read(none) };
-for (const ep of episodes.oracle) {
-  if (ep.success) scoredCheck(ep);
+if (episodes.oracle.length === 0) {
+  throw new Error('oracle episodes file contains no episodes');
 }
+for (const ep of episodes.oracle) {
+  if (ep.success !== true) {
+    throw new Error(`oracle episode "${ep.task}" failed: ${ep.detail} (the task is broken upstream; see docs/kinebench.md)`);
+  }
+}
+buildKineBenchTasks(episodes.oracle);
 const data = { source: { repository: 'tk1', commit }, ...episodes };
 writeFileSync(outPath, `${JSON.stringify(data, null, 1)}\n`);
 console.log(Object.entries(episodes).map(([k, v]) => `${k}: ${v.filter((e) => e.success).length}/${v.length} pass`).join(', '));
