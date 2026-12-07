@@ -228,3 +228,47 @@ test('kinebench.mjs rejects failed or empty oracle episodes without writing --ou
     /oracle episode "pick-named" failed/,
   );
 });
+
+test('kinebench.mjs rejects empty, unscored, or incomplete null episodes without writing --out', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'kb-null-'));
+  const oracle = join(dir, 'oracle.jsonl');
+  const none = join(dir, 'null.jsonl');
+  const out = join(dir, 'kinebench.json');
+  const sha = 'e'.repeat(40);
+  const countEpisode = JSON.stringify({
+    task: 'count',
+    seed: 0,
+    instruction: 'How many purple objects are on the table in front of you? Answer with finish, giving just the number.',
+    success: true,
+    detail: 'answered 2',
+    robot_seconds: 0,
+    calls: [{ tool: 'finish', t: 0, reply: 'finished' }],
+  });
+  await writeFile(oracle, `${EPISODE}\n${countEpisode}\n`);
+
+  // Empty null.jsonl must fail without writing --out.
+  await writeFile(none, '\n');
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /null episodes file contains no episodes/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // Unscored null episode (missing boolean success) must fail without writing --out.
+  const unscored = JSON.parse(EPISODE);
+  delete unscored.success;
+  await writeFile(none, `${JSON.stringify(unscored)}\n${countEpisode.replace('"success":true', '"success":false')}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /null episode "pick-named" is missing a boolean success score/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // Missing oracle task in null.jsonl must fail without writing --out.
+  await writeFile(none, `${EPISODE.replace('"success":true', '"success":false')}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /null episodes file is missing task "count"/i,
+  );
+  assert.equal(existsSync(out), false);
+});

@@ -84,9 +84,24 @@ const episodes = { oracle: read(oracle), null: read(none) };
 if (episodes.oracle.length === 0) {
   throw new Error('oracle episodes file contains no episodes');
 }
+if (episodes.null.length === 0) {
+  throw new Error('null episodes file contains no episodes');
+}
 for (const ep of episodes.oracle) {
   if (ep.success !== true) {
     throw new Error(`oracle episode "${ep.task}" failed: ${ep.detail} (the task is broken upstream; see docs/kinebench.md)`);
+  }
+}
+const nullTasks = new Set();
+for (const ep of episodes.null) {
+  if (typeof ep.success !== 'boolean') {
+    throw new Error(`null episode "${ep.task}" is missing a boolean success score`);
+  }
+  nullTasks.add(ep.task);
+}
+for (const ep of episodes.oracle) {
+  if (!nullTasks.has(ep.task)) {
+    throw new Error(`null episodes file is missing task "${ep.task}"`);
   }
 }
 buildKineBenchTasks(episodes.oracle);
