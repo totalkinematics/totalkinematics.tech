@@ -164,7 +164,9 @@ class Model:
         points = np.concatenate([vertices, lines])
         low = points.min(0) if len(points) else np.zeros(3)
         span = np.maximum(points.max(0) - low, 1e-9) if len(points) else np.ones(3)
-        wide = len(vertices) > GRID + 1
+        # WebGL2 reserves 0xFFFF (65535 == GRID) for PRIMITIVE_RESTART_FIXED_INDEX in Uint16Array index buffers,
+        # so any mesh with >= 65536 vertices (max index >= 65535) must use Uint32Array.
+        wide = len(vertices) > GRID
         self.meshes.append(
             {
                 "low": low.tolist(),
