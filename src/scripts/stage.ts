@@ -38,6 +38,9 @@ export interface Shot {
   run: boolean;
 }
 
+/** Matches the CSS `@media (max-width: 900px)` phone layout breakpoint across components and global.css. */
+const PHONE = '(max-width: 900px)';
+
 /** What of a shot the camera glides through. */
 const GLIDES = ['distance', 'azimuth', 'elevation', 'fov', 'shift', 'shadow', 'reach', 'swing', 'drop', 'back'] as const;
 /** How far into the run's screen the reader is, of `Stage.arrive`'s share, when the robot stops for the table. On a
@@ -158,23 +161,44 @@ class HttpError extends Error {
   }
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
-  const response = await fetch(url);
+function abortError(signal: AbortSignal) {
+  return signal.reason instanceof Error ? signal.reason : new DOMException('Aborted', 'AbortError');
+}
+
+function waitMs(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(abortError(signal));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(id);
+      reject(abortError(signal!));
+    };
+    const id = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new HttpError(url, response.status);
   return response.json();
 }
 
 /** Run a download again when the network drops it or an edge returns 5xx, after 1, 2 and 4 s: a phone that loses its
- * signal for a moment must not leave a screen empty. */
-async function retried<T>(attempt: () => Promise<T>, tries = 4): Promise<T> {
+ * signal for a moment must not leave a screen empty. Stops immediately when `signal` aborts. */
+async function retried<T>(attempt: () => Promise<T>, signal?: AbortSignal, tries = 4): Promise<T> {
   for (let i = 1; ; i++) {
+    if (signal?.aborted) throw abortError(signal);
     try {
       return await attempt();
     } catch (error) {
+      if (signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error;
       const transient = error instanceof TypeError || (error instanceof HttpError && error.status >= 500 && error.status < 600);
       if (i >= tries || !transient) throw error;
       console.warn(error);
-      await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** (i - 1)));
+      await waitMs(1000 * 2 ** (i - 1), signal);
     }
   }
 }
@@ -194,20 +218,29 @@ function metres(grid: Uint16Array, low: number[], span: number[]): Float32Array 
   return out;
 }
 
-async function fetchBuffer(url: string, onProgress: (share: number) => void): Promise<ArrayBuffer> {
-  const response = await fetch(url);
+async function fetchBuffer(url: string, onProgress: (share: number) => void, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new HttpError(url, response.status);
   if (!response.body) throw new Error(`${url}: empty response body`);
   const total = Number(response.headers.get('content-length')) || 0;
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    received += value.length;
-    if (total) onProgress(Math.min(received / total, 1));
+  const onAbort = () => {
+    void reader.cancel().catch(() => {});
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (signal?.aborted) throw abortError(signal);
+      if (done) break;
+      chunks.push(value);
+      received += value.length;
+      if (total) onProgress(Math.min(received / total, 1));
+    }
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
   }
   const out = new Uint8Array(received);
   let offset = 0;
@@ -215,6 +248,7 @@ async function fetchBuffer(url: string, onProgress: (share: number) => void): Pr
     out.set(chunk, offset);
     offset += chunk.length;
   }
+  if (signal?.aborted) throw abortError(signal);
   onProgress(1);
   // Cloudflare sends the gzip file as it is. A server that adds Content-Encoding has undone it already, and the
   // exporter never writes data that starts the way gzip does (scripts/tkmodel.py), so the first two bytes tell.
@@ -363,6 +397,7 @@ export class Stage {
   private drag = { active: false, x: 0, azimuth: 0, held: 0 };
   private width = 1;
   private height = 1;
+  private phone = window.matchMedia(PHONE);
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** With motion reduced nothing moves between changes, so the stage draws only this many frames after each one. Two
    * settle it: the floor follows the camera's target a frame late. */
@@ -385,6 +420,7 @@ export class Stage {
     this.addFloor();
     this.resize();
     window.addEventListener('resize', () => this.resize(), { signal });
+    this.phone.addEventListener('change', () => this.resize(), { signal });
     // A window moved to a screen of another density gets no resize.
     const watchRatio = () => {
       if (this.disposed) return;
@@ -413,6 +449,8 @@ export class Stage {
   }
 
   enableDrag(surface: HTMLElement) {
+    // Camera drag sway is suppressed under reduced motion, so do not engage drag listeners.
+    if (this.reducedMotion) return;
     surface.addEventListener(
       'pointerdown',
       (e) => {
@@ -457,24 +495,47 @@ export class Stage {
     return pending;
   }
 
+  /** Child AbortController linked to `this.abort` so disposing or failing one file cancels sibling fetches/retries. */
+  private loadController() {
+    const controller = new AbortController();
+    const onParentAbort = () => controller.abort(this.abort.signal.reason);
+    if (this.abort.signal.aborted) controller.abort(this.abort.signal.reason);
+    else this.abort.signal.addEventListener('abort', onParentAbort, { once: true });
+    return {
+      signal: controller.signal,
+      cancel: () => controller.abort(),
+      cleanup: () => this.abort.signal.removeEventListener('abort', onParentAbort),
+    };
+  }
+
   private async fetchModel(name: string, onProgress: (share: number) => void) {
     const base = `/${name}`;
     let geometryShare = 0;
     let motionShare = 0;
-    const report = () => onProgress(geometryShare * 0.93 + motionShare * 0.07);
-    // The file names are fixed, so the binaries need not wait for the manifests; each file retries independently.
-    const [manifest, clip, geometry, motion] = await Promise.all([
-      retried(() => fetchJson<Manifest>(`${base}/model.json`)),
-      retried(() => fetchJson<Clip>(`${base}/motion.json`)),
-      retried(() => fetchBuffer(`${base}/model.bin.gz`, (s) => ((geometryShare = s), report()))),
-      retried(() => fetchBuffer(`${base}/motion.bin.gz`, (s) => ((motionShare = s), report()))),
-    ]);
-    if (this.disposed) return;
-    const model = new Model(manifest, geometry, clip, motion);
-    this.models.set(name, model);
-    this.scene.add(model.root);
-    if (this.shot.model === name) this.show(model);
-    this.invalidate();
+    const { signal, cancel, cleanup } = this.loadController();
+    const report = () => {
+      if (!signal.aborted) onProgress(geometryShare * 0.93 + motionShare * 0.07);
+    };
+    try {
+      // The file names are fixed, so the binaries need not wait for the manifests; each file retries independently.
+      const [manifest, clip, geometry, motion] = await Promise.all([
+        retried(() => fetchJson<Manifest>(`${base}/model.json`, signal), signal),
+        retried(() => fetchJson<Clip>(`${base}/motion.json`, signal), signal),
+        retried(() => fetchBuffer(`${base}/model.bin.gz`, (s) => ((geometryShare = s), report()), signal), signal),
+        retried(() => fetchBuffer(`${base}/motion.bin.gz`, (s) => ((motionShare = s), report()), signal), signal),
+      ]);
+      if (this.disposed) return;
+      const model = new Model(manifest, geometry, clip, motion);
+      this.models.set(name, model);
+      this.scene.add(model.root);
+      if (this.shot.model === name) this.show(model);
+      this.invalidate();
+    } catch (error) {
+      cancel();
+      throw error;
+    } finally {
+      cleanup();
+    }
   }
 
   /** Fetch the recorded run from /scene/ and tie it to the tk1, which must be loaded. */
@@ -491,19 +552,27 @@ export class Stage {
   }
 
   private async fetchRun(from: number) {
-    const [data, buffer] = await Promise.all([
-      retried(() => fetchJson<RunData>('/scene/scene.json')),
-      retried(() => fetchBuffer('/scene/scene.bin.gz', () => {})),
-    ]);
-    if (this.disposed) return;
-    const run = new Run(data, buffer, this.models.get('tk1')!.nodes(data.links), from);
-    SHOTS.run.target = run.target;
-    this.scene.add(run.root);
-    this.run = run;
-    this.runLoading = null;
-    this.sizePoints();
-    this.onRunLoaded();
-    this.invalidate();
+    const { signal, cancel, cleanup } = this.loadController();
+    try {
+      const [data, buffer] = await Promise.all([
+        retried(() => fetchJson<RunData>('/scene/scene.json', signal), signal),
+        retried(() => fetchBuffer('/scene/scene.bin.gz', () => {}, signal), signal),
+      ]);
+      if (this.disposed) return;
+      const run = new Run(data, buffer, this.models.get('tk1')!.nodes(data.links), from);
+      SHOTS.run.target = run.target;
+      this.scene.add(run.root);
+      this.run = run;
+      this.runLoading = null;
+      this.sizePoints();
+      this.onRunLoaded();
+      this.invalidate();
+    } catch (error) {
+      cancel();
+      throw error;
+    } finally {
+      cleanup();
+    }
   }
 
   /** Say how far the reader has scrolled into the run's screen: 0 as it comes into view, 1 once it is in place. */
@@ -651,8 +720,8 @@ export class Stage {
     this.rafId = requestAnimationFrame(loop);
   }
 
-  private get narrow() {
-    return this.width < 900;
+  get narrow() {
+    return this.phone.matches;
   }
 
   private resize() {

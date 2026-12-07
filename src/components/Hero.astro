@@ -170,6 +170,7 @@
     }
   }
 
+  /* Matches Stage's PHONE breakpoint (src/scripts/stage.ts). */
   @media (max-width: 900px) {
     .hero {
       padding-top: 52svh;
@@ -186,6 +187,12 @@
 
     .tick::after {
       animation: none;
+    }
+
+    .drag,
+    :global(.dragging) .drag {
+      cursor: default;
+      pointer-events: none;
     }
   }
 </style>

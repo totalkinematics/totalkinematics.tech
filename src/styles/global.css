@@ -212,7 +212,7 @@ button {
   text-align: right;
 }
 
-/* On a phone the model takes the top of the screen and the text sits under it. */
+/* On a phone the model takes the top of the screen and the text sits under it (matches Stage's PHONE breakpoint). */
 @media (max-width: 900px) {
   .screen {
     min-height: 140svh;
