@@ -63,7 +63,7 @@ const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'wa
     display: flex;
     flex-direction: column;
     gap: clamp(28px, 4vw, 48px);
-    padding-top: 72px;
+    padding: 72px 0 16px;
   }
 
   .intel .h2 {
@@ -113,7 +113,7 @@ const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'wa
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    height: 372px;
+    height: clamp(180px, calc(100svh - 280px), 372px);
     overflow: hidden;
     mask-image: linear-gradient(to bottom, transparent, #000 22%);
     padding: 0 22px 22px;
@@ -218,6 +218,21 @@ const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'wa
   @keyframes spin {
     to {
       transform: rotate(360deg);
+    }
+  }
+
+  @media (min-width: 901px) and (max-height: 760px) {
+    .intel .card {
+      gap: clamp(16px, 3svh, 32px);
+      padding: 76px 0 16px;
+    }
+
+    .intel .h2 {
+      font-size: clamp(24px, 4.5svh, 38px);
+    }
+
+    .log {
+      height: clamp(160px, calc(100svh - 260px), 372px);
     }
   }
 

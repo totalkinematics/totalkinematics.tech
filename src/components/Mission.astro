@@ -65,6 +65,7 @@ const steps = [
   ol {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    column-gap: clamp(24px, 4vw, 64px);
   }
 
   .rail {
@@ -132,6 +133,46 @@ const steps = [
   .what {
     color: var(--ink-2);
     font-size: 16px;
+  }
+
+  @keyframes run-y {
+    to {
+      top: 100%;
+    }
+  }
+
+  @media (max-width: 640px) {
+    ol {
+      grid-template-columns: 1fr;
+      row-gap: 40px;
+    }
+
+    .rail {
+      left: 4px;
+      right: auto;
+      top: 4px;
+      bottom: 0;
+      width: 1px;
+      height: auto;
+    }
+
+    .runner {
+      left: 0;
+      top: -20%;
+      width: 1px;
+      height: 20%;
+      background: linear-gradient(to bottom, transparent, var(--signal));
+      animation-name: run-y;
+    }
+
+    li {
+      padding-top: 0;
+      padding-left: 28px;
+    }
+
+    .dot {
+      top: 4px;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {
