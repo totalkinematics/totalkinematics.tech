@@ -178,6 +178,19 @@ await check('drag-released', async () => {
     if (await dragging()) problems.push(`still dragging after ${what}`);
     await page.mouse.up();
   }
+  // Right-click (button 2) must not engage drag mode, and a pointermove with buttons=0 must release any active drag.
+  await page.evaluate(([x, y]) => {
+    document.querySelector('[data-drag]').dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', button: 2, buttons: 2, clientX: x, clientY: y, bubbles: true }));
+  }, at);
+  if (await dragging()) problems.push('right-click started drag');
+  await page.mouse.move(at[0], at[1]);
+  await page.mouse.down();
+  if (!(await dragging())) problems.push('primary click did not start drag');
+  await page.evaluate(([x, y]) => {
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', buttons: 0, clientX: x + 200, clientY: y }));
+  }, at);
+  if (await dragging()) problems.push('still dragging after pointermove with buttons=0');
+  await page.mouse.up();
   await page.close();
   return problems.join(', ');
 });

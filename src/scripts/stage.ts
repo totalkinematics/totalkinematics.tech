@@ -317,7 +317,6 @@ export class Stage {
   private loading = new Map<string, Promise<void>>();
   private current: Model | null = null;
   private run: Run | null = null;
-  private shotName = 'hero';
   /** How far the reader has scrolled into the run's screen, 0 to 1. */
   private arrival = 0;
   /** From 0, the robot walking, to 1, the robot stopped with the table up in front of it. The run plays at 1. */
@@ -359,23 +358,26 @@ export class Stage {
     const watchRatio = () =>
       window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => (this.resize(), watchRatio()), { once: true });
     watchRatio();
-    window.addEventListener('pointermove', (e) => {
-      // A finger scrolling the page is not pointing at anything.
-      if (e.pointerType !== 'mouse') return;
-      this.pointer.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
-      if (this.drag.active) this.drag.azimuth = this.drag.held + (e.clientX - this.drag.x) * 0.25;
-    });
     // A drag ends where the window stops hearing the mouse: let go, cancelled, or the window left mid-drag.
     const release = () => {
       this.drag.active = false;
       document.documentElement.classList.remove('dragging');
     };
+    window.addEventListener('pointermove', (e) => {
+      // A finger scrolling the page is not pointing at anything.
+      if (e.pointerType !== 'mouse') return;
+      this.pointer.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+      if (this.drag.active) {
+        if ((e.buttons & 1) === 0) release();
+        else this.drag.azimuth = this.drag.held + (e.clientX - this.drag.x) * 0.25;
+      }
+    });
     for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, release);
   }
 
   enableDrag(surface: HTMLElement) {
     surface.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'mouse') return;
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
       this.drag.active = true;
       this.drag.x = e.clientX;
       this.drag.held = this.drag.azimuth;
@@ -499,7 +501,6 @@ export class Stage {
     if (!shot) return;
     const cut = shot.model !== this.shot.model;
     this.shot = shot;
-    this.shotName = name;
     this.swung = 0;
     this.invalidate();
     if (!cut) return;
