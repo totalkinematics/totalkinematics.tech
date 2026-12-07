@@ -341,7 +341,7 @@ class Model {
     place(this.order, this.motion, this.clip.frames, frameFloat, true);
   }
 
-  tick(dt: number, still: boolean) {
+  tick(dt: number, walkDt: number, still: boolean) {
     if (this.plot < 1) {
       this.plot = still ? 1 : Math.min(this.plot + dt / 2.8, 1);
       const eased = 1 - Math.pow(1 - this.plot, 3);
@@ -350,7 +350,7 @@ class Model {
         geometry.setDrawRange(0, this.plot >= 1 ? total : Math.floor((total * eased) / 2) * 2);
       }
     }
-    if (!still) this.time += dt;
+    if (!still) this.time += walkDt;
     this.pose((this.time * this.clip.fps) % this.clip.frames);
     return this.time;
   }
@@ -751,7 +751,7 @@ export class Stage {
     const run = at > 0 ? this.run : null;
     const floor = this.floor.uniforms;
     if (this.current) {
-      const time = this.current.tick(dt * (1 - halt), this.reducedMotion);
+      const time = this.current.tick(dt, dt * (1 - halt), this.reducedMotion);
       floor.uOffset.value = (time * this.current.speed) % 10;
     }
     if (this.run) this.run.root.visible = run !== null;
@@ -760,7 +760,7 @@ export class Stage {
       // With motion reduced, the run is shown finished: every look, every pin, the whole path.
       if (this.reducedMotion) run.time = run.duration;
       const restarted = at === 1 && !this.reducedMotion && run.advance(dt);
-      if (at < 1) run.time = run.from;
+      if (at < 1 && !this.reducedMotion) run.time = run.from;
       // The walk slows first, and the robot takes the run's pose as it stops.
       run.seek(run.time, THREE.MathUtils.smoothstep(halt, 0.4, 1));
       this.onRun(run.time, restarted);

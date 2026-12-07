@@ -99,8 +99,8 @@ function setupConsole() {
   };
 }
 const showRun = setupConsole();
-// Until the run plays, the console stands where the run opens: the robot at the table.
-showRun?.(Number($('[data-run]')?.dataset.from));
+// Until the run plays, the console stands where the run opens — or finished under reduced motion, so it never snaps mid-scroll.
+showRun?.(Number($('[data-run]')?.dataset[reduced ? 'run' : 'from']));
 
 let stopConsoleAlone: (() => void) | null = null;
 
