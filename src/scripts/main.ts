@@ -227,6 +227,13 @@ function setupDeck() {
   const toggle = $<HTMLButtonElement>('[data-deck-toggle]', deck);
   const toggleLabel = $('[data-deck-toggle-label]', deck);
   const status = $('[data-deck-status]', deck);
+  // Apply APG Tabbed Carousel panel semantics once JS wires the tablist (keeping no-JS free of orphan tabpanels).
+  cards.forEach((c, i) => {
+    c.setAttribute('role', 'tabpanel');
+    c.setAttribute('aria-roledescription', 'slide');
+    c.setAttribute('aria-labelledby', `kb-tab-${i}`);
+    c.setAttribute('aria-hidden', String(i !== 0));
+  });
   const DWELL = 4200;
   // Scale dwell time by card word count (~240 wpm -> 250 ms/word) so longer cards like sort-two can be read.
   const dwells = cards.map((c) => {

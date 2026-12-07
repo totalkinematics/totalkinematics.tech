@@ -33,7 +33,14 @@ const steps = [
       }
     </ol>
 
-    <figure class="deck waiting" data-deck data-reveal>
+    <figure
+      class="deck waiting"
+      role="region"
+      aria-roledescription="carousel"
+      aria-label="KineBench benchmark tasks"
+      data-deck
+      data-reveal
+    >
       <div class="deck-bar">
         <button
           type="button"
@@ -54,14 +61,7 @@ const steps = [
       <div class="cards">
         {
           tasks.map((t, i) => (
-            <div
-              class="card"
-              role="tabpanel"
-              id={`kb-panel-${i}`}
-              aria-labelledby={`kb-tab-${i}`}
-              data-card={i}
-              aria-hidden={i === 0 ? 'false' : 'true'}
-            >
+            <div class="card" id={`kb-panel-${i}`} data-card={i}>
               <code class="mono id">{t.id}</code>
               <p class="ins">“{t.instruction}”</p>
               <p class="check">
@@ -218,6 +218,27 @@ const steps = [
     display: none;
   }
 
+  :global(.no-js) .cards {
+    min-height: 0;
+    gap: 32px;
+  }
+
+  :global(.no-js) .card {
+    grid-area: auto;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: none;
+    pointer-events: auto;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  :global(.no-js) .card:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
   .cards {
     display: grid;
     min-height: clamp(220px, 22vw, 300px);
@@ -239,6 +260,7 @@ const steps = [
     pointer-events: none;
   }
 
+  :global(.js) .card:first-child:not([aria-hidden]),
   .card[aria-hidden='false'] {
     opacity: 1;
     visibility: visible;
@@ -284,15 +306,25 @@ const steps = [
 
   .ticks button {
     flex: 1;
-    padding: 11px 0;
+    display: flex;
+    align-items: center;
+    min-height: 24px;
   }
 
+  /* Unselected track: #6b6964 on --bg-2 (#111113) = 3.44:1 (>= WCAG 1.4.11 3:1), and 4.60:1 under --ink fill. */
   .ticks span {
     position: relative;
     display: block;
+    width: 100%;
     height: 2px;
-    background: var(--line-2);
+    background: #6b6964;
     overflow: hidden;
+  }
+
+  /* Selected tab is immediately distinct at t = 0: 4px bar on #bc4626 (3.63:1 on --bg-2, 4.36:1 under --ink fill). */
+  .ticks button[aria-selected='true'] span {
+    height: 4px;
+    background: #bc4626;
   }
 
   .ticks span::after {
@@ -316,8 +348,9 @@ const steps = [
     animation-play-state: paused;
   }
 
+  /* Paused selected track uses full --signal (#ff5b2e): 6.10:1 on --bg-2. */
   .deck:global(.paused) .ticks button[aria-selected='true'] span {
-    background: rgb(255 91 46 / 0.45);
+    background: var(--signal);
   }
 
   .sr-only {
