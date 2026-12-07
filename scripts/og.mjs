@@ -7,11 +7,25 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
-const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
-await page.goto(url, { waitUntil: 'load' });
-await page.waitForFunction(() => document.documentElement.classList.contains('stage-ready'), null, { timeout: 120000 });
-await page.addStyleTag({ content: '[data-nav], .loader, .scroll { visibility: hidden !important; }' });
-await page.waitForTimeout(16000);
-await page.screenshot({ path: 'public/og.png' });
-await browser.close();
-console.log('public/og.png');
+const errors = [];
+try {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.addInitScript(() =>
+    document.addEventListener('securitypolicyviolation', (e) => console.error(`CSP blocked ${e.blockedURI} (${e.effectiveDirective})`)),
+  );
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => document.documentElement.classList.contains('stage-ready'), null, { timeout: 120000 });
+  await page.addStyleTag({ content: '[data-nav], .loader, .scroll { visibility: hidden !important; }' });
+  await page.waitForTimeout(16000);
+  if (errors.length) {
+    console.error(`og errors:\n  ${errors.join('\n  ')}`);
+    process.exitCode = 1;
+  } else {
+    await page.screenshot({ path: 'public/og.png' });
+    console.log('public/og.png');
+  }
+} finally {
+  await browser.close();
+}

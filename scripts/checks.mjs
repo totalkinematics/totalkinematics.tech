@@ -15,15 +15,27 @@ const browser = await chromium.launch({
 const only = process.env.ONLY?.split(',');
 let failed = 0;
 
-async function check(name, body) {
+let checkPages = [];
+
+async function check(name, body, { ignoreProblems = null } = {}) {
   if (only && !only.includes(name)) return;
+  checkPages = [];
   try {
-    const problem = await body();
+    let problem = await body();
+    const unexpected = checkPages
+      .flatMap((p) => p.problems)
+      .filter((m) => !(ignoreProblems && ignoreProblems.test(m)));
+    if (!problem && unexpected.length) problem = `runtime/CSP error: ${unexpected.slice(0, 3).join(' | ')}`;
     if (problem) failed++;
     console.log(`${problem ? 'FAIL' : 'PASS'} ${name}${problem ? `: ${problem}` : ''}`);
   } catch (error) {
     failed++;
     console.log(`FAIL ${name}: ${error.message.split('\n')[0]}`);
+  } finally {
+    for (const page of checkPages) {
+      if (!page.isClosed()) await page.close().catch(() => {});
+    }
+    checkPages = [];
   }
 }
 
@@ -34,9 +46,12 @@ async function open(options = {}) {
   page.on('pageerror', (e) => page.problems.push(e.message));
   // The 404 page's own status is not a problem.
   page.on('console', (m) => m.type() === 'error' && !/status of 404/.test(m.text()) && page.problems.push(m.text()));
-  await page.addInitScript(() =>
-    document.addEventListener('securitypolicyviolation', (e) => console.error(`CSP blocked ${e.blockedURI} (${e.effectiveDirective})`)),
-  );
+  if (options.javaScriptEnabled !== false) {
+    await page.addInitScript(() =>
+      document.addEventListener('securitypolicyviolation', (e) => console.error(`CSP blocked ${e.blockedURI} (${e.effectiveDirective})`)),
+    );
+  }
+  checkPages.push(page);
   return page;
 }
 
@@ -167,20 +182,24 @@ await check('context-restored', async () => {
   if (brightAfter < brightBefore * 0.5) return `robot geometry did not redraw after restore (${brightAfter} bright px vs ${brightBefore} before)`;
 });
 
-await check('load-retried', async () => {
-  const page = await open();
-  let tries = 0;
-  await page.route('**/hand1/model.bin.gz', (route) => (tries++ === 0 ? route.abort('internetdisconnected') : route.continue()));
-  await ready(page);
-  await scrollTo(page, '#kinebench');
-  await page.waitForTimeout(1000);
-  await scrollTo(page, '#hand1');
-  const loaded = await page
-    .waitForFunction(() => window.tkStage.models.has('hand1'), null, { timeout: 20000 })
-    .then(() => true, () => false);
-  await page.close();
-  if (!loaded) return `hand1 still missing 20 s after its first download failed (${tries} tries)`;
-});
+await check(
+  'load-retried',
+  async () => {
+    const page = await open();
+    let tries = 0;
+    await page.route('**/hand1/model.bin.gz', (route) => (tries++ === 0 ? route.abort('internetdisconnected') : route.continue()));
+    await ready(page);
+    await scrollTo(page, '#kinebench');
+    await page.waitForTimeout(1000);
+    await scrollTo(page, '#hand1');
+    const loaded = await page
+      .waitForFunction(() => window.tkStage.models.has('hand1'), null, { timeout: 20000 })
+      .then(() => true, () => false);
+    await page.close();
+    if (!loaded) return `hand1 still missing 20 s after its first download failed (${tries} tries)`;
+  },
+  { ignoreProblems: /ERR_INTERNET_DISCONNECTED|Failed to fetch|Failed to load resource/i },
+);
 
 await check('drag-released', async () => {
   const page = await open();
@@ -231,9 +250,117 @@ await check('pixel-ratio', async () => {
   if (ratio !== 2 || width !== 2880) return `pixel ratio ${ratio}, canvas ${width} px wide, on a 2x screen 1440 px wide`;
 });
 
+await check(
+  'dispose-aborts',
+  async () => {
+    const page = await open();
+    let binHits = 0;
+    await page.route('**/tk1/model.json', (route) => route.fulfill({ status: 404, body: 'not found' }));
+    await page.route('**/tk1/model.bin.gz', (route) => {
+      binHits++;
+      return route.fulfill({ status: 503, body: 'unavailable' });
+    });
+    await page.goto(url, { waitUntil: 'load' });
+    const fellBack = await page
+      .waitForFunction(() => document.documentElement.classList.contains('no-webgl'), null, { timeout: 15000 })
+      .then(() => true, () => false);
+    const hitsAtDispose = binHits;
+    await page.waitForTimeout(3500);
+    const hitsAfter = binHits;
+    await page.close();
+    if (!fellBack) return 'stage did not fall back to no-webgl after tk1/model.json 404';
+    if (hitsAtDispose < 1) return `expected at least 1 initial model.bin.gz request, got ${hitsAtDispose}`;
+    if (hitsAfter !== hitsAtDispose) return `disposed stage kept retrying model.bin.gz (${hitsAtDispose} at dispose -> ${hitsAfter} after 3.5 s)`;
+  },
+  { ignoreProblems: /\/tk1\/model\.(json|bin\.gz): (404|503)|status of 503|Failed to load resource/i },
+);
+
+await check('reverse-scroll-plot', async () => {
+  // Desktop viewport (> 900px) sized modestly so SwiftShader finishes all 28 clamped-dt plot frames quickly.
+  const page = await open({ viewport: { width: 920, height: 480 } });
+  await ready(page);
+  await scrollTo(page, '#intelligence');
+  await page.waitForFunction(() => window.tkStage.runDuration != null, null, { polling: 250, timeout: 120000 });
+  await scrollTo(page, '#hand1');
+  await page.waitForFunction(
+    () => window.tkStage.models.has('hand1') && window.tkStage.current === window.tkStage.models.get('hand1'),
+    null,
+    { polling: 250, timeout: 120000 },
+  );
+  await page.evaluate(() => {
+    const el = document.querySelector('#intelligence');
+    window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY + 0.5 * window.innerHeight);
+  });
+  // Plot draws in over 2.8 s of clamped frame dt; wait until plotting completes while at === 1 (halt === 1).
+  await page
+    .waitForFunction(
+      () => {
+        const stage = window.tkStage;
+        const tk1 = stage?.models.get('tk1');
+        return stage?.current === tk1 && stage.shot.run && stage.at === 1 && tk1.plot >= 1;
+      },
+      null,
+      { polling: 250, timeout: 120000 },
+    )
+    .catch(() => {});
+  const state = await page.evaluate(() => {
+    const stage = window.tkStage;
+    const tk1 = stage.models.get('tk1');
+    const drawn = tk1.plotted.reduce((sum, g) => sum + Math.min(g.drawRange.count, g.getAttribute('position').count), 0);
+    const total = tk1.plotted.reduce((sum, g) => sum + g.getAttribute('position').count, 0);
+    const incomplete = tk1.plotted.filter((g) => g.drawRange.count < g.getAttribute('position').count).length;
+    return {
+      currentIsTk1: stage.current === tk1,
+      shotRun: stage.shot.run,
+      at: stage.at,
+      plot: tk1.plot,
+      drawn,
+      total,
+      incomplete,
+    };
+  });
+  await page.close();
+  if (!state.currentIsTk1 || !state.shotRun || state.at !== 1) {
+    return `stage did not return to settled #intelligence run: ${JSON.stringify(state)}`;
+  }
+  if (state.plot !== 1 || state.incomplete > 0 || state.total < 100000 || state.drawn !== state.total) {
+    return `tk1 wireframe froze on reverse scroll into #intelligence: ${JSON.stringify(state)}`;
+  }
+});
+
+await check('breakpoint', async () => {
+  for (const width of [899, 900, 901]) {
+    const page = await open({ viewport: { width, height: 800 }, reducedMotion: 'reduce' });
+    await ready(page);
+    const state = await page.evaluate(() => ({
+      narrow: window.tkStage.narrow,
+      css: window.matchMedia('(max-width: 900px)').matches,
+      offsetX: window.tkStage.camera.view?.offsetX ?? 0,
+    }));
+    await page.close();
+    if (state.narrow !== state.css) return `at ${width} px: stage.narrow=${state.narrow} disagrees with CSS max-width:900px (${state.css})`;
+    if (state.css && state.offsetX !== 0) return `at ${width} px: phone layout got desktop camera offsetX=${state.offsetX}`;
+    if (!state.css && state.offsetX >= 0) return `at ${width} px: desktop layout missing camera view shift (offsetX=${state.offsetX})`;
+  }
+});
+
 await check('reduced-motion-idle', async () => {
   const page = await open({ reducedMotion: 'reduce' });
   await ready(page);
+  const dragBefore = await page.evaluate(() => ({
+    display: getComputedStyle(document.querySelector('.drag')).display,
+    cursor: getComputedStyle(document.querySelector('.drag')).cursor,
+    dragging: document.documentElement.classList.contains('dragging'),
+  }));
+  await page.mouse.move(900, 450);
+  await page.mouse.down();
+  await page.mouse.move(980, 450);
+  const dragMid = await page.evaluate(() => ({
+    display: getComputedStyle(document.querySelector('.drag')).display,
+    cursor: getComputedStyle(document.querySelector('.drag')).cursor,
+    dragging: document.documentElement.classList.contains('dragging'),
+  }));
+  await page.mouse.up();
   const frame = () => page.evaluate(() => window.tkStage.renderer.info.render.frame);
   const idle = async () => {
     const start = await frame();
@@ -248,6 +375,9 @@ await check('reduced-motion-idle', async () => {
   const drawn = (await frame()) - before;
   const atHand = await idle();
   await page.close();
+  if (dragBefore.display !== 'none' || dragBefore.cursor !== 'default' || dragMid.cursor !== 'default' || dragMid.dragging) {
+    return `reduced-motion hero drag stayed active: before=${JSON.stringify(dragBefore)}, mid=${JSON.stringify(dragMid)}`;
+  }
   if (atTop || atHand) return `${atTop} frames drawn at the top and ${atHand} at hand1 in 1.5 s with nothing moving`;
   if (!drawn) return 'nothing drawn when the shot changed to hand1';
 });
@@ -323,12 +453,13 @@ await check('mobile-mission', async () => {
 });
 
 await check('no-js-reduced', async () => {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false, reducedMotion: 'reduce' });
-  const page = await ctx.newPage();
+  const page = await open({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false, reducedMotion: 'reduce' });
   await page.goto(url, { waitUntil: 'load' });
   const noJs = await page.evaluate(() => ({
     loader: getComputedStyle(document.querySelector('.loader')).display,
     drag: getComputedStyle(document.querySelector('.drag')).display,
+    deckBar: getComputedStyle(document.querySelector('#kinebench .deck-bar')).display,
+    ticks: getComputedStyle(document.querySelector('#kinebench .ticks')).display,
     live: getComputedStyle(document.querySelector('.quantum .orbit-live')).display,
     still: getComputedStyle(document.querySelector('.quantum .orbit-still')).display,
   }));
@@ -337,19 +468,48 @@ await check('no-js-reduced', async () => {
   const s1 = await art.screenshot();
   await page.waitForTimeout(600);
   const s2 = await art.screenshot();
-  await ctx.close();
-  if (noJs.loader !== 'none' || noJs.drag !== 'none') return `no-js left loader=${noJs.loader}, drag=${noJs.drag}`;
+  await page.close();
+  if (noJs.loader !== 'none' || noJs.drag !== 'none' || noJs.deckBar !== 'none' || noJs.ticks !== 'none') {
+    return `no-js left inert controls visible: ${JSON.stringify(noJs)}`;
+  }
   if (noJs.live !== 'none' || noJs.still === 'none' || !s1.equals(s2)) return 'Bloch sphere animated under no-js + reduced-motion';
 
   const red = await open({ reducedMotion: 'reduce' });
   await red.goto(url, { waitUntil: 'load' });
-  const anims = await red.evaluate(() => ({
-    row: getComputedStyle(document.querySelector('#intelligence .row.shown')).animationName,
-    spin: getComputedStyle(document.querySelector('#intelligence .spin')).animationName,
-    card: getComputedStyle(document.querySelector('#kinebench .card')).transitionDuration,
+  const anims = await red.evaluate(() => {
+    const intel = document.querySelector('#intelligence');
+    const duration = Number(intel.dataset.run);
+    const totalRows = intel.querySelectorAll('.row').length;
+    const shownBefore = intel.querySelectorAll('.row.shown').length;
+    const clockBefore = intel.querySelector('[data-console-clock]').textContent?.trim();
+    // Scroll partway into #intelligence (before arrival reaches LINE = 0.5) to confirm no mid-scroll console snap.
+    const top = intel.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, top - window.innerHeight * 0.7);
+    return {
+      row: getComputedStyle(document.querySelector('#intelligence .row.shown')).animationName,
+      spin: getComputedStyle(document.querySelector('#intelligence .spin')).animationName,
+      card: getComputedStyle(document.querySelector('#kinebench .card')).transitionDuration,
+      expectedClock: `t+${duration.toFixed(1).padStart(4, '0')} s`,
+      totalRows,
+      shownBefore,
+      clockBefore,
+    };
+  });
+  await red.waitForTimeout(200);
+  const intelMid = await red.evaluate(() => ({
+    shownMid: document.querySelectorAll('#intelligence .row.shown').length,
+    clockMid: document.querySelector('#intelligence [data-console-clock]').textContent?.trim(),
   }));
   await red.close();
   if (anims.row !== 'none' || anims.spin !== 'none' || anims.card !== '0s') return `reduced-motion left animations: ${JSON.stringify(anims)}`;
+  if (
+    anims.clockBefore !== anims.expectedClock ||
+    anims.shownBefore !== anims.totalRows ||
+    intelMid.clockMid !== anims.expectedClock ||
+    intelMid.shownMid !== anims.totalRows
+  ) {
+    return `reduced-motion #intelligence console not initialized to finished state: before=${JSON.stringify(anims)}, mid=${JSON.stringify(intelMid)}`;
+  }
 });
 
 await check('kinebench-a11y', async () => {
@@ -358,30 +518,200 @@ await check('kinebench-a11y', async () => {
   const info = await page.evaluate(() => {
     const ticks = document.querySelector('#kinebench .ticks');
     const tab = ticks.querySelector('button');
+    const firstId = document.querySelector('#kb-panel-0 .id')?.textContent?.trim();
     const scroll = document.querySelector('.hero .scroll');
     const navSvg = document.querySelector('[data-nav] .brand svg');
+    const toggle = document.querySelector('[data-deck-toggle]');
     return {
       role: ticks.getAttribute('role'),
       tabRole: tab.getAttribute('role'),
+      tabLabel: tab.getAttribute('aria-label'),
+      firstId,
       tabH: tab.getBoundingClientRect().height,
       scrollW: scroll.getBoundingClientRect().width,
       navHidden: navSvg.getAttribute('aria-hidden'),
+      toggleReducedDisplay: toggle ? getComputedStyle(toggle).display : 'missing',
     };
+  });
+  await page.evaluate(() => {
+    window.__focusSnap = null;
+    document.querySelector('#kb-tab-1').addEventListener(
+      'focus',
+      (e) => {
+        const el = e.currentTarget;
+        window.__focusSnap = {
+          ariaSelected: el.getAttribute('aria-selected'),
+          tabindex: el.getAttribute('tabindex'),
+          panelHidden: document.querySelector('#kb-panel-1').getAttribute('aria-hidden'),
+        };
+      },
+      { once: true },
+    );
   });
   await page.locator('#kb-tab-0').focus();
   await page.keyboard.press('ArrowRight');
-  const afterKey = await page.evaluate(() => ({
-    selected: document.querySelector('#kb-tab-1').getAttribute('aria-selected'),
-    status: document.querySelector('[data-deck-status]').textContent,
-  }));
+  await page.locator('#kb-panel-1 .ins').scrollIntoViewIfNeeded();
+  const afterKey = await page.evaluate(() => {
+    const active = document.querySelector('#kb-panel-1');
+    const inactive = document.querySelector('#kb-panel-0');
+    const ins = active.querySelector('.ins');
+    const r = ins.getBoundingClientRect();
+    const hitPanel = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('[role="tabpanel"]')?.id ?? null;
+    return {
+      atFocus: window.__focusSnap,
+      selected: document.querySelector('#kb-tab-1').getAttribute('aria-selected'),
+      status: document.querySelector('[data-deck-status]').textContent,
+      activePointerEvents: getComputedStyle(active).pointerEvents,
+      inactivePointerEvents: getComputedStyle(inactive).pointerEvents,
+      activeVisibility: getComputedStyle(active).visibility,
+      inactiveVisibility: getComputedStyle(inactive).visibility,
+      hitPanel,
+      insCenter: [r.left + 40, r.top + r.height / 2],
+    };
+  });
+  await page.mouse.dblclick(afterKey.insCenter[0], afterKey.insCenter[1]);
+  const selection = await page.evaluate(() => {
+    const sel = window.getSelection();
+    const el = sel?.anchorNode?.nodeType === 1 ? sel.anchorNode : sel?.anchorNode?.parentElement;
+    return {
+      text: sel?.toString().trim() ?? '',
+      panelId: el?.closest?.('[role="tabpanel"]')?.id ?? null,
+    };
+  });
   await page.click('[data-nav-link][href="#mission"]');
   const anchor = await page.evaluate(() => ({ hash: location.hash, tag: document.activeElement?.tagName }));
   await page.close();
   if (info.role !== 'tablist' || info.tabRole !== 'tab') return `bad KineBench roles: ${JSON.stringify(info)}`;
+  if (info.tabLabel !== info.firstId) return `tab aria-label ${JSON.stringify(info.tabLabel)} should match task id ${JSON.stringify(info.firstId)}`;
   if (info.tabH < 24 || info.scrollW < 24) return `target below 24px: tabH=${info.tabH}, scrollW=${info.scrollW}`;
   if (info.navHidden !== 'true') return 'Nav Lockup SVG missing aria-hidden="true"';
+  if (info.toggleReducedDisplay !== 'none') return `deck toggle stayed visible under reduced motion: ${info.toggleReducedDisplay}`;
+  if (
+    !afterKey.atFocus ||
+    afterKey.atFocus.ariaSelected !== 'true' ||
+    afterKey.atFocus.tabindex !== '0' ||
+    afterKey.atFocus.panelHidden !== 'false'
+  ) {
+    return `ARIA state not updated before focus: ${JSON.stringify(afterKey.atFocus)}`;
+  }
   if (afterKey.selected !== 'true' || !afterKey.status) return `keyboard tab switch failed: ${JSON.stringify(afterKey)}`;
+  if (
+    afterKey.activePointerEvents !== 'auto' ||
+    afterKey.inactivePointerEvents !== 'none' ||
+    afterKey.activeVisibility !== 'visible' ||
+    afterKey.inactiveVisibility !== 'hidden' ||
+    afterKey.hitPanel !== 'kb-panel-1'
+  ) {
+    return `card hit-testing/visibility wrong: ${JSON.stringify(afterKey)}`;
+  }
+  if (!selection.text || selection.panelId !== 'kb-panel-1') {
+    return `text selection on tab 1 hit wrong panel: ${JSON.stringify(selection)}`;
+  }
   if (anchor.hash !== '#mission' || anchor.tag !== 'H2') return `anchor nav failed: ${JSON.stringify(anchor)}`;
+
+  // Normal motion: accessible pause/play toggle button (>= 44px target, first focusable in deck) pauses and resumes rotation.
+  const deckPage = await open();
+  await deckPage.goto(url, { waitUntil: 'load' });
+  await deckPage.evaluate(() => document.querySelector('[data-deck]').scrollIntoView({ block: 'center' }));
+  await deckPage.waitForFunction(() => !document.querySelector('[data-deck]').classList.contains('waiting'), null, { timeout: 10000 });
+  const toggleInfo = await deckPage.evaluate(() => {
+    const deck = document.querySelector('[data-deck]');
+    const firstFocusable = deck.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    const toggle = deck.querySelector('[data-deck-toggle]');
+    if (!toggle) return null;
+    const r = toggle.getBoundingClientRect();
+    return {
+      isFirst: firstFocusable === toggle,
+      w: r.width,
+      h: r.height,
+      hasPressed: toggle.hasAttribute('aria-pressed'),
+      label: toggle.getAttribute('aria-label'),
+      text: toggle.textContent?.trim(),
+    };
+  });
+  if (!toggleInfo) return 'missing [data-deck-toggle] pause/play control';
+  if (!toggleInfo.isFirst) return 'deck toggle is not the first focusable element inside [data-deck]';
+  if (toggleInfo.w < 44 || toggleInfo.h < 44) return `deck toggle target below 44px: ${Math.round(toggleInfo.w)}x${Math.round(toggleInfo.h)}`;
+  if (toggleInfo.hasPressed || toggleInfo.label !== 'Pause task rotation' || toggleInfo.text !== 'Pause') {
+    return `bad initial deck toggle attributes: ${JSON.stringify(toggleInfo)}`;
+  }
+  const activeTabIndex = (p) =>
+    p.evaluate(() => [...document.querySelectorAll('#kinebench [data-tick]')].findIndex((b) => b.getAttribute('aria-selected') === 'true'));
+  const currentDwell = (p) =>
+    p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('[data-deck]')).getPropertyValue('--dwell')) || 4200);
+  await deckPage.click('[data-deck-toggle]');
+  const pausedIdx = await activeTabIndex(deckPage);
+  const pausedDwell = await currentDwell(deckPage);
+  const pausedState = await deckPage.evaluate(() => ({
+    label: document.querySelector('[data-deck-toggle]')?.getAttribute('aria-label'),
+    text: document.querySelector('[data-deck-toggle]')?.textContent?.trim(),
+    paused: document.querySelector('[data-deck]')?.classList.contains('paused'),
+  }));
+  await deckPage.waitForTimeout(pausedDwell + 600);
+  const afterHoldIdx = await activeTabIndex(deckPage);
+  if (pausedState.label !== 'Play task rotation' || pausedState.text !== 'Play' || !pausedState.paused || afterHoldIdx !== pausedIdx) {
+    return `deck did not stay paused across dwell (${JSON.stringify(pausedState)}, idx ${pausedIdx} -> ${afterHoldIdx})`;
+  }
+  await deckPage.click('[data-deck-toggle]');
+  const resumedState = await deckPage.evaluate(() => ({
+    label: document.querySelector('[data-deck-toggle]')?.getAttribute('aria-label'),
+    text: document.querySelector('[data-deck-toggle]')?.textContent?.trim(),
+    paused: document.querySelector('[data-deck]')?.classList.contains('paused'),
+  }));
+  const advanced = await deckPage
+    .waitForFunction(
+      (prev) => [...document.querySelectorAll('#kinebench [data-tick]')].findIndex((b) => b.getAttribute('aria-selected') === 'true') !== prev,
+      pausedIdx,
+      { timeout: pausedDwell + 1500 },
+    )
+    .then(() => true, () => false);
+  // Keyboard selection pauses rotation and stays paused after focus leaves the deck (APG carousel pattern).
+  await deckPage.locator('#kb-tab-0').focus();
+  await deckPage.keyboard.press('ArrowRight');
+  await deckPage.evaluate(() => document.querySelector('#kb-tab-1').blur());
+  const stayedPausedAfterBlur = await deckPage.evaluate(() => ({
+    label: document.querySelector('[data-deck-toggle]')?.getAttribute('aria-label'),
+    waiting: document.querySelector('[data-deck]')?.classList.contains('waiting'),
+  }));
+  // Longer tasks like sort-two scale dwell above the 4.2 s base so they remain readable.
+  await deckPage.click('#kb-tab-4');
+  const sortTwoDwell = await currentDwell(deckPage);
+  await deckPage.close();
+  if (resumedState.label !== 'Pause task rotation' || resumedState.text !== 'Pause' || resumedState.paused || !advanced) {
+    return `deck did not resume after second toggle click (${JSON.stringify(resumedState)}, advanced=${advanced})`;
+  }
+  if (stayedPausedAfterBlur.label !== 'Play task rotation' || !stayedPausedAfterBlur.waiting) {
+    return `deck resumed on focusout after keyboard selection: ${JSON.stringify(stayedPausedAfterBlur)}`;
+  }
+  if (sortTwoDwell < 8000) return `sort-two dwell not scaled for reading length (${sortTwoDwell} ms)`;
+
+  // Touch emulation: tapping a tab pauses auto-advance past its full dwell (WCAG 2.2.2).
+  const touchPage = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await touchPage.goto(url, { waitUntil: 'load' });
+  await touchPage.evaluate(() => document.querySelector('[data-deck]').scrollIntoView({ block: 'center' }));
+  await touchPage.waitForTimeout(400);
+  await touchPage.locator('#kb-tab-1').tap();
+  const tapDwell = await currentDwell(touchPage);
+  const tapBefore = await touchPage.evaluate(() => ({
+    selected: document.querySelector('#kb-tab-1').getAttribute('aria-selected'),
+    panelHidden: document.querySelector('#kb-panel-1').getAttribute('aria-hidden'),
+    label: document.querySelector('[data-deck-toggle]')?.getAttribute('aria-label'),
+  }));
+  await touchPage.waitForTimeout(tapDwell + 600);
+  const tapAfter = await touchPage.evaluate(() => ({
+    selected: document.querySelector('#kb-tab-1').getAttribute('aria-selected'),
+    panelHidden: document.querySelector('#kb-panel-1').getAttribute('aria-hidden'),
+  }));
+  await touchPage.close();
+  if (
+    tapBefore.selected !== 'true' ||
+    tapBefore.panelHidden !== 'false' ||
+    tapBefore.label !== 'Play task rotation' ||
+    tapAfter.selected !== 'true' ||
+    tapAfter.panelHidden !== 'false'
+  ) {
+    return `touch tap did not hold selected card past dwell: before=${JSON.stringify(tapBefore)}, after=${JSON.stringify(tapAfter)}`;
+  }
 });
 
 await browser.close();
