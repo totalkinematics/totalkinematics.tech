@@ -52,7 +52,24 @@ test('the same script on two pages is listed once', () => {
 test('an event handler attribute or a javascript: link fails the build', () => {
   assert.throws(() => inlineScriptSources([{ name: 'a', html: '<button onclick="go()">' }]), /event handler/);
   assert.throws(() => inlineScriptSources([{ name: 'a', html: '<a href="javascript:go()">' }]), /javascript:/);
+  assert.throws(() => inlineScriptSources([{ name: 'a', html: '<script onload="go()" src="/a.js"></script>' }]), /event handler/);
   assert.deepEqual(inlineScriptSources([{ name: 'a', html: '<meta content="turn on the robot">' }]), []);
+});
+
+test('HTML comments and script/style raw-text bodies do not trigger false positives or spurious script hashes', () => {
+  const body = `const html = '<div onclick="x"><a href="javascript:y"></a></div>';`;
+  const html = [
+    '<!-- <div onclick="x"></div> <script>commentedOut()</script> -->',
+    `<style>/* <div onclick="x"> */ .a::after { content: "<a href='javascript:x'>"; }</style>`,
+    `<script>${body}</script>`,
+  ].join('');
+  assert.deepEqual(inlineScriptSources([{ name: 'a', html }]), [hash(body)]);
+
+  // A '<!--' string inside a script must not swallow following real markup into a fake comment.
+  assert.throws(
+    () => inlineScriptSources([{ name: 'a', html: `<script>const s = '<!--';</script><button onclick="go()"></button><!-- end -->` }]),
+    /event handler/,
+  );
 });
 
 test('the build writes the hashes of every page under dist into _headers', async () => {

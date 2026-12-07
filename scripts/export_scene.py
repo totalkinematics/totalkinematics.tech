@@ -46,7 +46,7 @@ sys.path.insert(0, str(Path.cwd()))
 sys.path.insert(0, str(Path(__file__).parent))
 
 from cad import assembly  # noqa: E402
-from export_robot import quat_wxyz_to_matrix  # noqa: E402
+from export_robot import link_world_poses, quat_wxyz_to_matrix  # noqa: E402
 from kinebench.agents import LOCATED, _colour_mask  # noqa: E402
 from kinebench.episode import Episode  # noqa: E402
 from kinebench.tasks import TABLE_TOP, TASKS, Setup  # noqa: E402
@@ -109,7 +109,8 @@ def start_on_the_floor(sim, props) -> None:
 
     Older versions of SimRobot.reset wrote qpos[2] instead of joint('root').qposadr[0] + 2, lowering the first loose
     prop into the table and leaving the robot floating. Once SimRobot.reset is fixed (CROSS-05), this verifies the
-    heights and returns without modifying qpos; on older checkouts it undoes the shift.
+    heights and returns without modifying qpos; the fallback below stays only until tk1 merges CROSS-05 and
+    public/scene is re-exported against that commit.
     """
     root = int(sim.model.joint("root").qposadr[0])
     first = next(prop for prop in props if not prop.fixed)
@@ -123,18 +124,6 @@ def start_on_the_floor(sim, props) -> None:
     sim.data.qpos[2] += drop
     sim.data.qpos[root + 2] -= drop
     mujoco.mj_forward(sim.model, sim.data)
-
-
-def link_world_poses(sim, links: list[str]) -> dict[str, np.ndarray]:
-    """World pose of every CAD link: the MuJoCo base pose composed with the spec's forward kinematics.
-
-    export_robot.link_world_poses with the base found by name: that one reads qpos[0:7], which in a scene with
-    loose props is the first prop.
-    """
-    base = base_pose(sim)
-    angles = {name: sim.joint_angle(name) for name in sim.actuators} | sim.servo_angles()
-    local = link_transforms(angles)
-    return {link: base @ local[link] for link in links}
 
 
 def gap(pose: np.ndarray, position: np.ndarray, quaternion: np.ndarray) -> float:
@@ -193,9 +182,6 @@ class Recorder:
     @property
     def time(self) -> float:
         return self.steps * self.sim.model.opt.timestep
-
-
-continuous = continuous_quaternions
 
 
 def back_project(depth: np.ndarray, intrinsics: Intrinsics, servos: dict[str, float]):
@@ -405,7 +391,7 @@ def export(out: Path, sha: str, links: list[str]) -> None:
     status = run.episode.daemon.call("status", {})
     assert score.success and status["safety"] == "running", (score, status["fault"])
 
-    motion = continuous(np.array(recorder.frames, np.float64))
+    motion = continuous_quaternions(np.array(recorder.frames, np.float64))
     frames = len(motion)
     duration = (frames - 1) / FPS
     print(f"steps: {recorder.steps} of {sim.model.opt.timestep} s, {recorder.time:.3f} s; last frame at {duration:.2f} s")
@@ -424,7 +410,7 @@ def export(out: Path, sha: str, links: list[str]) -> None:
     props, fixed = [], []
     for prop in run.setup.props:
         entry = {"name": run.labels[prop.name], **prop_shape(prop), "colour": [round(c, 3) for c in prop.rgba[:3]]}
-        poses = None if prop.fixed else continuous(np.array(recorder.props[prop.name]))
+        poses = None if prop.fixed else continuous_quaternions(np.array(recorder.props[prop.name]))
         if poses is not None and float(np.abs(poses - poses[0]).max()) > 5e-4:
             props.append({**entry, "motion": blob.add(poses.astype(np.float32))})
         else:

@@ -47,15 +47,25 @@ function parseAttributes(raw) {
  * hash can allow: an event handler attribute or a javascript: link. */
 export function inlineScriptSources(pages) {
   const sources = new Set();
+  // Single-pass scan for HTML comments and <script>/<style> raw-text elements so commented-out scripts are not hashed,
+  // raw-text bodies do not trigger tag false positives, and '<!--' inside a script string cannot mask following markup.
+  const blocks = /<!--[\s\S]*?-->|<(script|style)\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/\1\s*>/gi;
   for (const { name, html } of pages) {
-    for (const [, attributes, body] of html.matchAll(/<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/script\s*>/gi)) {
-      const attrs = parseAttributes(attributes);
-      if (attrs.has('src')) continue;
-      const type = (attrs.get('type') ?? '').trim().toLowerCase().split(';')[0].trim();
-      if (!EXECUTABLE_SCRIPT_TYPES.has(type)) continue;
-      sources.add(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`);
-    }
-    for (const [tag, , attributes] of html.matchAll(/<([a-z][a-z0-9:-]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
+    const markup = html.replace(blocks, (_full, tag, attributes, body) => {
+      if (!tag) return '';
+      if (tag.toLowerCase() === 'script') {
+        const attrs = parseAttributes(attributes);
+        if (!attrs.has('src')) {
+          const type = (attrs.get('type') ?? '').trim().toLowerCase().split(';')[0].trim();
+          if (EXECUTABLE_SCRIPT_TYPES.has(type)) {
+            sources.add(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`);
+          }
+        }
+      }
+      // Keep the opening tag so event-handler attributes on <script>/<style> are still rejected below.
+      return `<${tag}${attributes}></${tag}>`;
+    });
+    for (const [tag, , attributes] of markup.matchAll(/<([a-z][a-z0-9:-]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
       const attrs = parseAttributes(attributes);
       for (const [attrName, attrValue] of attrs) {
         if (/^on[a-z]+$/.test(attrName)) {

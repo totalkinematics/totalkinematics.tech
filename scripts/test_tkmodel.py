@@ -4,7 +4,9 @@
 """
 
 import gzip
+import hashlib
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -141,28 +143,50 @@ def test_check_loop_seam_enforces_position_and_quaternion_closure():
         check_loop_seam(bad_nan[:-1], bad_nan[-1], max_pos_m=0.015)
 
 
-def test_brand_tk1_svg_is_lowercase_and_matches_sibling_robot_repo():
+# Pinned to robot/assets/brand/ at commit 167fc7ea797dfa9ff0da4bd24c9c9eb73943a87b (lowercase tk1 wordmark).
+BRAND_SVG_SHA256 = {
+    "tk-mark-reverse.svg": "e0cdd039951389bb15c32d9d6b81f44d0979c4718b01c26f8f15bfb691451be7",
+    "tk-mark.svg": "76c50cf3c302453948a0fcdbf84a4ff538907c7b385198f7cee1364d4b970ec7",
+    "tk1.svg": "355eefb159e4ddcd591477dd3083bba4c7da46fd001b82ff536dbaa7cfc46d28",
+    "total-kinematics-horizontal-reverse.svg": "9662db759f37d491b97b2f80271ef34c0b67b4e2d13bdfe78e31fdef528ffe86",
+    "total-kinematics-horizontal.svg": "af88209be96d9e4c2cf4bb89c8c67eba9ae49da85db173389cfab20f138a5436",
+    "total-kinematics-stacked.svg": "0f2e521ee5eb91402fcc899db722d6acfff3102da7ff84d79622a043ced476d7",
+}
+TEXT_SUFFIXES = {".astro", ".css", ".html", ".js", ".json", ".md", ".mjs", ".svg", ".ts", ".txt"}
+
+
+def test_brand_svgs_match_pinned_hashes_and_tk1_is_lowercase():
     repo_root = Path(__file__).resolve().parent.parent
-    tk1_svg = (repo_root / "public" / "brand" / "tk1.svg").read_text()
+    brand_dir = repo_root / "public" / "brand"
+    tk1_svg = (brand_dir / "tk1.svg").read_text(encoding="utf-8")
     # Lowercase tk1 wordmark has viewBox width 344.5 (old uppercase TK1 was 432.8).
     assert 'viewBox="0 0 344.5 185.5"' in tk1_svg
 
+    actual = {svg.name: hashlib.sha256(svg.read_bytes()).hexdigest() for svg in sorted(brand_dir.glob("*.svg"))}
+    assert actual == BRAND_SVG_SHA256
+
+
+def test_brand_svgs_match_sibling_robot_repo():
+    repo_root = Path(__file__).resolve().parent.parent
     sibling_brand = repo_root.parent / "robot" / "assets" / "brand"
-    if sibling_brand.is_dir():
-        for svg in (repo_root / "public" / "brand").glob("*.svg"):
-            upstream = sibling_brand / svg.name
-            if upstream.exists():
-                assert svg.read_bytes() == upstream.read_bytes(), f"{svg.name} drifted from robot/assets/brand/"
+    if not sibling_brand.is_dir():
+        pytest.skip(f"sibling robot checkout not present at {sibling_brand}")
+    for svg in sorted((repo_root / "public" / "brand").glob("*.svg")):
+        upstream = sibling_brand / svg.name
+        assert upstream.exists(), f"missing upstream brand asset {upstream}"
+        assert svg.read_bytes() == upstream.read_bytes(), f"{svg.name} drifted from robot/assets/brand/"
 
 
 def test_lowercase_tk_naming_and_no_legacy_names():
-    import re
-
     repo_root = Path(__file__).resolve().parent.parent
+    # Word boundaries naturally ignore env vars like TK1_MCP_LOG because '_' is a word character.
     forbidden = re.compile(r"\b(TK1|TK2|tkdog|tkbench|tkhand)\b")
+    assert not forbidden.search('os.environ["TK1_MCP_LOG"] = "x"')
+    assert forbidden.search('label = "TK1"  # TK1_MCP_LOG')
+
     checked_paths = [
         repo_root / "README.md",
-        *(repo_root / "src").rglob("*"),
+        *(p for p in (repo_root / "src").rglob("*") if p.suffix.lower() in TEXT_SUFFIXES),
         *(repo_root / "scripts").glob("*.mjs"),
         *(repo_root / "scripts").glob("*.py"),
     ]
@@ -172,7 +196,6 @@ def test_lowercase_tk_naming_and_no_legacy_names():
             continue
         text = path.read_text(encoding="utf-8")
         for lineno, line in enumerate(text.splitlines(), 1):
-            # Allow Python environment variable prefixes like TK1_MCP_LOG.
-            if forbidden.search(line) and "TK1_" not in line:
+            if forbidden.search(line):
                 offenders.append(f"{path.relative_to(repo_root)}:{lineno}: {line.strip()}")
     assert not offenders, "Found uppercase or legacy repo names:\n" + "\n".join(offenders)
