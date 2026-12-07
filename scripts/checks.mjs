@@ -63,6 +63,67 @@ async function ready(page, path = '/') {
 
 const scrollTo = (page, selector) => page.evaluate((s) => document.querySelector(s).scrollIntoView(), selector);
 
+async function flipMotion(page, reducedMotion) {
+  await page.emulateMedia({ reducedMotion });
+  const want = reducedMotion === 'reduce';
+  // Chromium evaluates MediaQueryList changes on the next rendering frame and dispatches `change` as a macrotask;
+  // under heavy SwiftShader load a single frame can take several seconds.
+  await page
+    .waitForFunction((expected) => window.tkStage?.reducedMotion === expected, want, { polling: 250, timeout: 20000 })
+    .catch(() => {});
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
+}
+
+const activeTabIndex = (p) =>
+  p.evaluate(() => [...document.querySelectorAll('#kinebench [data-tick]')].findIndex((b) => b.getAttribute('aria-selected') === 'true'));
+
+const currentDwell = (p) =>
+  p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('[data-deck]')).getPropertyValue('--dwell')) || 4200);
+
+const deckDiag = (p) =>
+  p.evaluate(() => {
+    const deck = document.querySelector('[data-deck]');
+    const toggle = deck?.querySelector('[data-deck-toggle]');
+    return {
+      scrollY: Math.round(window.scrollY),
+      deckTop: deck ? Math.round(deck.getBoundingClientRect().top) : null,
+      classes: deck?.className ?? null,
+      label: toggle?.getAttribute('aria-label') ?? null,
+      text: toggle?.textContent?.trim() ?? null,
+      paused: deck?.classList.contains('paused') ?? null,
+    };
+  });
+
+/** Scroll [data-deck] cleanly into view and wait for two consecutive animation frames with stable scrollY. */
+async function settleDeck(page, { expectActive = true } = {}) {
+  await page.evaluate(() => {
+    window.__deckStable = null;
+    document.querySelector('[data-deck]').scrollIntoView({ block: 'center' });
+  });
+  await page.waitForFunction(
+    (needActive) => {
+      const deck = document.querySelector('[data-deck]');
+      if (!deck) return false;
+      const y = Math.round(window.scrollY);
+      const rect = deck.getBoundingClientRect();
+      const inView = rect.top <= window.innerHeight * 0.8 && rect.bottom >= window.innerHeight * 0.2;
+      const ok = inView && (!needActive || !deck.classList.contains('waiting'));
+      if (!ok) {
+        window.__deckStable = null;
+        return false;
+      }
+      if (window.__deckStable && window.__deckStable.y === y) {
+        window.__deckStable.frames++;
+        return window.__deckStable.frames >= 2;
+      }
+      window.__deckStable = { y, frames: 1 };
+      return false;
+    },
+    expectActive,
+    { timeout: 30000 },
+  );
+}
+
 /** One pixel of a screenshot, as [r, g, b]. */
 async function pixel(page, x, y) {
   const { data } = await sharp(await page.screenshot()).extract({ left: x, top: y, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
@@ -380,6 +441,180 @@ await check('reduced-motion-idle', async () => {
   }
   if (atTop || atHand) return `${atTop} frames drawn at the top and ${atHand} at hand1 in 1.5 s with nothing moving`;
   if (!drawn) return 'nothing drawn when the shot changed to hand1';
+});
+
+await check('reduced-motion-live', async () => {
+  // (a) Load with no-preference, bring the deck into view, flip to reduce mid-visit:
+  // deck halts rotation, #intelligence console snaps to finished run state, WebGL idles, and Hero drag disables cleanly.
+  const pageA = await open({ reducedMotion: 'no-preference' });
+  await ready(pageA);
+  await settleDeck(pageA);
+  const consoleBefore = await pageA.evaluate(() => {
+    const intel = document.querySelector('#intelligence');
+    return {
+      total: intel.querySelectorAll('.row').length,
+      shown: intel.querySelectorAll('.row.shown').length,
+      expectedClock: `t+${Number(intel.dataset.run).toFixed(1).padStart(4, '0')} s`,
+    };
+  });
+  await pageA.emulateMedia({ reducedMotion: 'reduce' });
+  const idxBeforeReduce = await activeTabIndex(pageA);
+  await pageA
+    .waitForFunction(
+      (expectedClock) =>
+        window.tkStage?.reducedMotion === true &&
+        document.querySelector('[data-deck]')?.classList.contains('waiting') &&
+        document.querySelector('#intelligence [data-console-clock]')?.textContent?.trim() === expectedClock,
+      consoleBefore.expectedClock,
+      { polling: 250, timeout: 20000 },
+    )
+    .catch(() => {});
+  const afterReduce = await pageA.evaluate(() => {
+    const deck = document.querySelector('[data-deck]');
+    const toggle = deck.querySelector('[data-deck-toggle]');
+    const bar = deck.querySelector('.deck-bar');
+    const intel = document.querySelector('#intelligence');
+    return {
+      stageReduced: window.tkStage.reducedMotion,
+      toggleDisplay: getComputedStyle(toggle).display,
+      barDisplay: getComputedStyle(bar).display,
+      waiting: deck.classList.contains('waiting'),
+      shown: intel.querySelectorAll('.row.shown').length,
+      pending: intel.querySelectorAll('.row.pending').length,
+      clock: intel.querySelector('[data-console-clock]').textContent?.trim(),
+    };
+  });
+  const dwellA = await currentDwell(pageA);
+  await pageA.waitForTimeout(dwellA + 1000);
+  const idxAfterReduce = await activeTabIndex(pageA);
+  if (
+    !afterReduce.stageReduced ||
+    afterReduce.toggleDisplay !== 'none' ||
+    afterReduce.barDisplay !== 'none' ||
+    !afterReduce.waiting ||
+    idxAfterReduce !== idxBeforeReduce
+  ) {
+    return `flipping no-preference -> reduce did not halt deck: ${JSON.stringify({ afterReduce, idxBeforeReduce, idxAfterReduce })}`;
+  }
+  if (
+    afterReduce.shown !== consoleBefore.total ||
+    afterReduce.pending !== 0 ||
+    afterReduce.clock !== consoleBefore.expectedClock
+  ) {
+    return `flipping no-preference -> reduce did not snap #intelligence console to finished run: ${JSON.stringify({ consoleBefore, afterReduce })}`;
+  }
+  await pageA.evaluate(() => window.scrollTo(0, 0));
+  const settledA = await pageA
+    .waitForFunction(() => !window.tkStage.running, null, { polling: 250, timeout: 30000 })
+    .then(() => true, () => false);
+  const frameA = () => pageA.evaluate(() => window.tkStage.renderer.info.render.frame);
+  const fStart = await frameA();
+  await pageA.waitForTimeout(1500);
+  const fDelta = (await frameA()) - fStart;
+  const dragDisabled = await pageA.evaluate(() => {
+    const drag = document.querySelector('[data-drag]');
+    drag.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse', button: 0, buttons: 1, clientX: 600, clientY: 450, bubbles: true }));
+    return {
+      display: getComputedStyle(drag).display,
+      dragging: document.documentElement.classList.contains('dragging'),
+      active: window.tkStage.drag.active,
+    };
+  });
+  await pageA.close();
+  if (!settledA || fDelta !== 0) return `WebGL did not halt after live flip to reduce (settled=${settledA}, frames=${fDelta})`;
+  if (dragDisabled.display !== 'none' || dragDisabled.dragging || dragDisabled.active) {
+    return `Hero drag stayed active after live flip to reduce: ${JSON.stringify(dragDisabled)}`;
+  }
+
+  // (b) Load with reduce, bring deck into view, flip to no-preference mid-visit:
+  // deck toggle & rotation resume (and respect user pause across further toggles), WebGL resumes, and Hero drag works idempotently.
+  const pageB = await open({ reducedMotion: 'reduce' });
+  await ready(pageB);
+  await settleDeck(pageB, { expectActive: false });
+  const idxBeforeResume = await activeTabIndex(pageB);
+  const dwellB = await currentDwell(pageB);
+  await flipMotion(pageB, 'no-preference');
+  const deckActive = await pageB
+    .waitForFunction(() => !document.querySelector('[data-deck]').classList.contains('waiting'), null, { timeout: 10000 })
+    .then(() => true, () => false);
+  const afterResume = await pageB.evaluate(() => {
+    const toggle = document.querySelector('[data-deck-toggle]');
+    return {
+      stageReduced: window.tkStage.reducedMotion,
+      toggleDisplay: getComputedStyle(toggle).display,
+      label: toggle.getAttribute('aria-label'),
+    };
+  });
+  const advancedB = await pageB
+    .waitForFunction(
+      (prev) => [...document.querySelectorAll('#kinebench [data-tick]')].findIndex((b) => b.getAttribute('aria-selected') === 'true') !== prev,
+      idxBeforeResume,
+      { timeout: dwellB + 1500 },
+    )
+    .then(() => true, () => false);
+  if (!deckActive || afterResume.stageReduced || afterResume.toggleDisplay === 'none' || afterResume.label !== 'Pause task rotation' || !advancedB) {
+    return `flipping reduce -> no-preference did not resume deck rotation: ${JSON.stringify({ deckActive, afterResume, advancedB, diag: await deckDiag(pageB) })}`;
+  }
+  // User pause must survive a live reduce -> no-preference round-trip.
+  await pageB.click('[data-deck-toggle]');
+  const pausedIdxB = await activeTabIndex(pageB);
+  const pausedDwellB = await currentDwell(pageB);
+  await flipMotion(pageB, 'reduce');
+  await flipMotion(pageB, 'no-preference');
+  await pageB.waitForTimeout(pausedDwellB + 800);
+  const pausedAfterTrip = { idx: await activeTabIndex(pageB), ...(await deckDiag(pageB)) };
+  if (pausedAfterTrip.idx !== pausedIdxB || !pausedAfterTrip.paused || pausedAfterTrip.label !== 'Play task rotation') {
+    return `user pause lost across live reduce -> no-preference toggle: expected idx=${pausedIdxB}, got ${JSON.stringify(pausedAfterTrip)}`;
+  }
+
+  // (c) Scroll back to Hero: WebGL animates again and 300px Hero drag engages html.dragging cleanly (even after duplicate enableDrag),
+  // then flipping to reduce mid-drag releases html.dragging cleanly.
+  await pageB.evaluate(() => window.scrollTo(0, 0));
+  const fBeforeB = await pageB.evaluate(() => window.tkStage.renderer.info.render.frame);
+  const webglResumed = await pageB
+    .waitForFunction((start) => window.tkStage.renderer.info.render.frame > start + 1, fBeforeB, { polling: 250, timeout: 30000 })
+    .then(() => true, () => false);
+  const dragSetup = await pageB.evaluate(() => {
+    const drag = document.querySelector('[data-drag]');
+    // Calling enableDrag again must be idempotent (no duplicate listeners).
+    window.tkStage.enableDrag(drag);
+    const r = drag.getBoundingClientRect();
+    return {
+      display: getComputedStyle(drag).display,
+      cursor: getComputedStyle(drag).cursor,
+      x: r.left + r.width * 0.4,
+      y: r.top + r.height * 0.5,
+    };
+  });
+  await pageB.mouse.move(dragSetup.x, dragSetup.y);
+  await pageB.mouse.down();
+  await pageB.mouse.move(dragSetup.x + 300, dragSetup.y);
+  const dragActive = await pageB.evaluate(() => ({
+    dragging: document.documentElement.classList.contains('dragging'),
+    active: window.tkStage.drag.active,
+    azimuth: window.tkStage.drag.azimuth,
+  }));
+  await pageB.emulateMedia({ reducedMotion: 'reduce' });
+  await pageB
+    .waitForFunction(() => window.tkStage?.reducedMotion === true && !document.documentElement.classList.contains('dragging'), null, {
+      polling: 250,
+      timeout: 20000,
+    })
+    .catch(() => {});
+  const dragCancelled = await pageB.evaluate(() => ({
+    dragging: document.documentElement.classList.contains('dragging'),
+    active: window.tkStage.drag.active,
+    azimuth: window.tkStage.drag.azimuth,
+  }));
+  await pageB.mouse.up();
+  await pageB.close();
+  if (!webglResumed) return 'WebGL did not resume animating after live flip reduce -> no-preference';
+  if (dragSetup.display === 'none' || dragSetup.cursor !== 'grab' || !dragActive.dragging || !dragActive.active || Math.abs(dragActive.azimuth) < 10) {
+    return `Hero drag did not re-enable after live flip reduce -> no-preference: ${JSON.stringify({ dragSetup, dragActive })}`;
+  }
+  if (dragCancelled.dragging || dragCancelled.active || dragCancelled.azimuth !== 0) {
+    return `Hero drag did not cancel cleanly on mid-drag flip to reduce: ${JSON.stringify(dragCancelled)}`;
+  }
 });
 
 await check('fetch-parallel', async () => {

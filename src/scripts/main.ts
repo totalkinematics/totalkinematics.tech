@@ -7,17 +7,32 @@ import type { Stage } from './stage';
 gsap.registerPlugin(ScrollTrigger);
 
 const root = document.documentElement;
-const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+const motion = window.matchMedia(REDUCED_MOTION);
+// Updated from MediaQueryListEvent.matches without polling `motion.matches`:
+// reading `.matches` on a listened MQL before BeginMainFrame swallows Blink's `change` event.
+let reduced = motion.matches;
+const pageAbort = new AbortController();
+window.addEventListener('pagehide', (e) => {
+  if (!e.persisted) pageAbort.abort();
+});
 const $ = <T extends Element = HTMLElement>(s: string, el: ParentNode = document) => el.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string, el: ParentNode = document) => [...el.querySelectorAll<T>(s)];
 
 // Drawings animated in their own markup hold still too.
-if (reduced)
+function syncSvgs() {
   $$<SVGSVGElement>('svg').forEach((svg) => {
-    svg.pauseAnimations();
-    svg.setCurrentTime(0);
+    if (reduced) {
+      svg.pauseAnimations();
+      svg.setCurrentTime(0);
+    } else {
+      svg.unpauseAnimations();
+    }
   });
+}
+syncSvgs();
 
+// Lenis smooth scroll keeps its load-time reduced-motion choice; anchor jumps respect live `reduced`.
 const lenis = reduced ? null : new Lenis({ lerp: 0.11, wheelMultiplier: 0.9 });
 if (lenis) {
   lenis.on('scroll', ScrollTrigger.update);
@@ -32,7 +47,7 @@ for (const a of $$<HTMLAnchorElement>('a[href^="#"]')) {
     if (!target) return;
     e.preventDefault();
     if (window.location.hash !== href) history.pushState(null, '', href);
-    if (lenis) lenis.scrollTo(target, { duration: 1.6 });
+    if (lenis) lenis.scrollTo(target, reduced ? { immediate: true } : { duration: 1.6 });
     else target.scrollIntoView();
     const focusTarget = $<HTMLElement>('h1, h2, h3', target) ?? target;
     if (!focusTarget.hasAttribute('tabindex')) focusTarget.setAttribute('tabindex', '-1');
@@ -70,19 +85,27 @@ const revealer = new IntersectionObserver(
 $$('[data-reveal]').forEach((el) => revealer.observe(el));
 
 // With motion reduced the mark stands drawn (Footer.astro).
-const marks = reduced ? [] : $$<SVGPathElement>('[data-close] .mark path');
-if (marks.length) {
-  gsap.fromTo(
-    marks,
-    { '--draw': 1 },
-    {
-      '--draw': 0,
-      ease: 'none',
-      stagger: 0.15,
-      scrollTrigger: { trigger: '[data-close] .mark', start: 'top 95%', end: 'max', scrub: 0.8 },
-    },
-  );
+const marks = $$<SVGPathElement>('[data-close] .mark path');
+let markTween: gsap.core.Tween | null = null;
+function syncMark() {
+  if (reduced) {
+    markTween?.scrollTrigger?.kill();
+    markTween?.kill();
+    markTween = null;
+  } else if (marks.length && !markTween) {
+    markTween = gsap.fromTo(
+      marks,
+      { '--draw': 1 },
+      {
+        '--draw': 0,
+        ease: 'none',
+        stagger: 0.15,
+        scrollTrigger: { trigger: '[data-close] .mark', start: 'top 95%', end: 'max', scrub: 0.8 },
+      },
+    );
+  }
 }
+syncMark();
 
 /** The console shows the rows the run has reached. Returns the function that moves it to a time in the run. */
 function setupConsole() {
@@ -99,10 +122,27 @@ function setupConsole() {
   };
 }
 const showRun = setupConsole();
-// Until the run plays, the console stands where the run opens — or finished under reduced motion, so it never snaps mid-scroll.
-showRun?.(Number($('[data-run]')?.dataset[reduced ? 'run' : 'from']));
-
+const runSection = $('[data-run]');
 let stopConsoleAlone: (() => void) | null = null;
+
+// Until the run plays, the console stands where the run opens — or finished under reduced motion, so it never snaps mid-scroll.
+const syncConsole = () => {
+  if (!runSection || !showRun) return;
+  if (reduced) showRun(Number(runSection.dataset.run));
+  else if (!stopConsoleAlone) showRun(Number(runSection.dataset.from));
+};
+syncConsole();
+
+motion.addEventListener(
+  'change',
+  (e) => {
+    reduced = e.matches;
+    syncSvgs();
+    syncMark();
+    syncConsole();
+  },
+  { signal: pageAbort.signal },
+);
 
 /** Without the stage, the console plays the run on its own clock. */
 function playConsoleAlone() {
@@ -111,10 +151,10 @@ function playConsoleAlone() {
   if (!section || !showRun) return;
   const duration = Number(section.dataset.run);
   const from = Number(section.dataset.from);
-  if (reduced) return showRun(duration);
   const rate = runRate(duration - from);
   let time = from;
   let last = 0;
+  let active = false;
   let playing = false;
   let rafId = 0;
   const stop = () => {
@@ -126,7 +166,7 @@ function playConsoleAlone() {
   };
   const step = (now: number) => {
     rafId = 0;
-    if (!playing) return;
+    if (!playing || reduced) return;
     const dt = Math.min(Math.max((now - last) / 1000, 0), 0.1);
     time += dt * rate;
     last = now;
@@ -134,19 +174,35 @@ function playConsoleAlone() {
     showRun(Math.min(time, duration));
     rafId = requestAnimationFrame(step);
   };
+  const sync = () => {
+    stop();
+    if (reduced) {
+      showRun(duration);
+      return;
+    }
+    if (active) {
+      playing = true;
+      last = performance.now();
+      rafId = requestAnimationFrame(step);
+    } else {
+      showRun(from);
+    }
+  };
   const trigger = ScrollTrigger.create({
     trigger: section,
     start: 'top 70%',
     end: 'bottom 30%',
     onToggle: (self) => {
-      stop();
-      playing = self.isActive;
-      last = performance.now();
-      if (playing) rafId = requestAnimationFrame(step);
+      active = self.isActive;
+      sync();
     },
   });
+  const ac = new AbortController();
+  motion.addEventListener('change', sync, { signal: ac.signal });
+  sync();
   stopConsoleAlone = () => {
     stop();
+    ac.abort();
     trigger.kill();
     stopConsoleAlone = null;
   };
@@ -170,8 +226,10 @@ function setupDeck() {
   let timer = 0;
   let left = dwells[0] ?? DWELL;
   let since = 0;
-  // The deck waits while off screen, hidden in a background tab, hovered, focused on its toggle, or paused by the reader.
-  const waits = new Set<string>(document.hidden ? ['screen', 'hidden'] : ['screen']);
+  // The deck waits while off screen, hidden in a background tab, hovered, focused on its toggle, reduced-motion, or paused by the reader.
+  const waits = new Set<string>(['screen']);
+  if (document.hidden) waits.add('hidden');
+  if (reduced) waits.add('motion');
 
   const syncToggle = () => {
     const paused = waits.has('user');
@@ -185,7 +243,11 @@ function setupDeck() {
     syncToggle();
     if (waits.size || reduced) return;
     since = performance.now();
-    timer = window.setTimeout(() => show(index + 1), left);
+    timer = window.setTimeout(() => {
+      // Check a fresh MQL so a queued timer cannot advance before BeginMainFrame delivers `change` (without polling `motion.matches`).
+      if (waits.size || reduced || window.matchMedia(REDUCED_MOTION).matches) return;
+      show(index + 1);
+    }, left);
   };
   const wait = (why: string, on: boolean) => {
     if (on === waits.has(why)) return;
@@ -257,7 +319,15 @@ function setupDeck() {
   deck.addEventListener('focusout', (e) => {
     if (e.target === toggle) wait('focus', false);
   });
-  document.addEventListener('visibilitychange', () => wait('hidden', document.hidden));
+  document.addEventListener('visibilitychange', () => wait('hidden', document.hidden), { signal: pageAbort.signal });
+  motion.addEventListener(
+    'change',
+    (e) => {
+      if (!e.matches) left = dwells[index] ?? DWELL;
+      wait('motion', e.matches);
+    },
+    { signal: pageAbort.signal },
+  );
   ScrollTrigger.create({
     trigger: deck,
     start: 'top 80%',

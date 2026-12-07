@@ -40,6 +40,8 @@ export interface Shot {
 
 /** Matches the CSS `@media (max-width: 900px)` phone layout breakpoint across components and global.css. */
 const PHONE = '(max-width: 900px)';
+/** Matches the CSS `@media (prefers-reduced-motion: reduce)` media query across components and global.css. */
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
 /** What of a shot the camera glides through. */
 const GLIDES = ['distance', 'azimuth', 'elevation', 'fov', 'shift', 'shadow', 'reach', 'swing', 'drop', 'back'] as const;
@@ -398,10 +400,21 @@ export class Stage {
   private width = 1;
   private height = 1;
   private phone = window.matchMedia(PHONE);
-  reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private motion = window.matchMedia(REDUCED_MOTION);
+  private dragSurfaces = new WeakSet<HTMLElement>();
+  // Updated from MediaQueryListEvent.matches without polling `.matches` on the listened MQLs:
+  // reading `.matches` on a listened MQL before BeginMainFrame swallows Blink's `change` event.
+  narrow = this.phone.matches;
+  reducedMotion = this.motion.matches;
   /** With motion reduced nothing moves between changes, so the stage draws only this many frames after each one. Two
    * settle it: the floor follows the camera's target a frame late. */
   private frames = 3;
+
+  // A drag ends where the window stops hearing the mouse: let go, cancelled, reduced motion toggled on, or window blurred.
+  private releaseDrag = () => {
+    this.drag.active = false;
+    document.documentElement.classList.remove('dragging');
+  };
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -420,18 +433,34 @@ export class Stage {
     this.addFloor();
     this.resize();
     window.addEventListener('resize', () => this.resize(), { signal });
-    this.phone.addEventListener('change', () => this.resize(), { signal });
+    this.phone.addEventListener(
+      'change',
+      (e) => {
+        this.narrow = e.matches;
+        this.resize();
+      },
+      { signal },
+    );
+    this.motion.addEventListener(
+      'change',
+      (e) => {
+        this.reducedMotion = e.matches;
+        if (this.reducedMotion) {
+          this.releaseDrag();
+          this.drag.azimuth = 0;
+        } else if (this.run && this.run.time >= this.run.duration) {
+          this.run.time = this.run.from;
+        }
+        this.invalidate();
+      },
+      { signal },
+    );
     // A window moved to a screen of another density gets no resize.
     const watchRatio = () => {
       if (this.disposed) return;
       window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => (this.resize(), watchRatio()), { once: true, signal });
     };
     watchRatio();
-    // A drag ends where the window stops hearing the mouse: let go, cancelled, or the window left mid-drag.
-    const release = () => {
-      this.drag.active = false;
-      document.documentElement.classList.remove('dragging');
-    };
     window.addEventListener(
       'pointermove',
       (e) => {
@@ -439,22 +468,23 @@ export class Stage {
         if (e.pointerType !== 'mouse') return;
         this.pointer.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
         if (this.drag.active) {
-          if ((e.buttons & 1) === 0) release();
+          if (this.reducedMotion || (e.buttons & 1) === 0) this.releaseDrag();
           else this.drag.azimuth = this.drag.held + (e.clientX - this.drag.x) * 0.25;
         }
       },
       { signal },
     );
-    for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, release, { signal });
+    for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, this.releaseDrag, { signal });
   }
 
   enableDrag(surface: HTMLElement) {
-    // Camera drag sway is suppressed under reduced motion, so do not engage drag listeners.
-    if (this.reducedMotion) return;
+    if (this.dragSurfaces.has(surface)) return;
+    this.dragSurfaces.add(surface);
     surface.addEventListener(
       'pointerdown',
       (e) => {
-        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        // Camera drag sway is suppressed under reduced motion; read live query so mid-visit toggles re-enable drag cleanly.
+        if (this.reducedMotion || e.pointerType !== 'mouse' || e.button !== 0) return;
         this.drag.active = true;
         this.drag.x = e.clientX;
         this.drag.held = this.drag.azimuth;
@@ -710,7 +740,7 @@ export class Stage {
         this.running = false;
         return;
       }
-      this.frames--;
+      if (this.reducedMotion) this.frames--;
       // A frame's time can come before the clock read that started the loop, so the first step may be negative.
       const dt = THREE.MathUtils.clamp((now - this.last) / 1000, 0, 0.1);
       this.last = now;
@@ -720,11 +750,8 @@ export class Stage {
     this.rafId = requestAnimationFrame(loop);
   }
 
-  get narrow() {
-    return this.phone.matches;
-  }
-
   private resize() {
+    this.narrow = window.matchMedia(PHONE).matches;
     this.width = this.canvas.clientWidth || window.innerWidth;
     this.height = this.canvas.clientHeight || window.innerHeight;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -742,6 +769,10 @@ export class Stage {
   }
 
   private tick(dt: number) {
+    if (this.reducedMotion && this.drag.active) {
+      this.releaseDrag();
+      this.drag.azimuth = 0;
+    }
     // The robot stops, then the table comes up, on the clock: a reader who stops scrolling is not left with half of it.
     const there = this.run !== null && this.shot.model === SHOTS.run.model;
     const step = this.reducedMotion || !there ? 1 : dt / (this.stopped ? ARRIVE : LEAVE);
