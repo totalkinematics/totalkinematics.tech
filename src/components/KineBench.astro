@@ -1,19 +1,8 @@
 ---
+import { buildKineBenchTasks } from '../data/kinebench';
 import bench from '../data/kinebench.json';
 
-const scored: Record<string, string> = {
-  'pick-named': 'Is the yellow block held up?',
-  'place-on-pad': 'Is the green bottle standing on the pad?',
-  count: 'Is the answer 2?',
-  'nearest-hand': 'Is the object nearest the right hand held?',
-  'sort-two': 'Is each block on the pad of its own colour?',
-  'walk-to-ball': 'Did it stop within half a metre of the ball?',
-};
-const tasks = bench.oracle.map((e) => {
-  const check = scored[e.task];
-  if (!check) throw new Error(`KineBench.astro: missing scored description for task "${e.task}"`);
-  return { id: e.task, instruction: e.instruction.split(' Answer with')[0], check };
-});
+const tasks = buildKineBenchTasks(bench.oracle);
 const steps = [
   { n: '01', title: 'A task', body: 'A scene and an instruction, drawn from a seed.' },
   { n: '02', title: 'It sees', body: '`look` returns camera photos. `locate` turns a depth pixel into metres.' },

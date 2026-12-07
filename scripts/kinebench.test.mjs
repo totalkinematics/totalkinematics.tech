@@ -6,8 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { buildKineBenchTasks, scoredCheck } from '../src/data/kinebench.ts';
 
 const SCRIPT = fileURLToPath(new URL('./kinebench.mjs', import.meta.url));
+const DATA = fileURLToPath(new URL('../src/data/kinebench.json', import.meta.url));
 const EPISODE = JSON.stringify({
   task: 'pick-named',
   seed: 0,
@@ -62,4 +64,120 @@ test('kinebench.mjs reads 40-char SNAPSHOT_SHA from --repo', async () => {
   execFileSync(process.execPath, [SCRIPT, oracle, none, '--repo', dir, '--out', out], { encoding: 'utf8' });
   const written = JSON.parse(await readFile(out, 'utf8'));
   assert.deepEqual(written.source, { repository: 'tk1', commit: sha });
+});
+
+test('kinebench.mjs requires provenance and rejects missing flag values or extra positional args', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'kb-cli-'));
+  const oracle = join(dir, 'oracle.jsonl');
+  const none = join(dir, 'null.jsonl');
+  const out = join(dir, 'kinebench.json');
+  const sha = 'b'.repeat(40);
+  await writeFile(oracle, `${EPISODE}\n`);
+  await writeFile(none, `${EPISODE}\n`);
+
+  // Neither --commit nor --repo must fail (provenance is required).
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--out', out], { stdio: 'pipe' }),
+    /--repo|--commit|provenance/i,
+  );
+  // Missing value for --commit / --repo / --out must fail instead of silently dropping metadata.
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--out', out, '--commit'], { stdio: 'pipe' }),
+    /missing value/i,
+  );
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', '--out', out], { stdio: 'pipe' }),
+    /missing value/i,
+  );
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--out', out, '--repo'], { stdio: 'pipe' }),
+    /missing value/i,
+  );
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out'], { stdio: 'pipe' }),
+    /missing value/i,
+  );
+  // Empty flag value must fail.
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', '', '--out', out], { stdio: 'pipe' }),
+    /missing value/i,
+  );
+  // Extra positional argument must fail.
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, 'extra.jsonl', '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /usage|unexpected/i,
+  );
+  // Both --commit and --repo together must fail.
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--repo', dir, '--out', out], { stdio: 'pipe' }),
+    /not both/i,
+  );
+});
+
+test('scoredCheck derives Scored copy from episode data and rejects mismatched or unknown episodes', async () => {
+  const bench = JSON.parse(await readFile(DATA, 'utf8'));
+  const tasks = buildKineBenchTasks(bench.oracle);
+  assert.deepEqual(
+    tasks.map((t) => [t.id, t.check]),
+    [
+      ['pick-named', 'Is the yellow block held up?'],
+      ['place-on-pad', 'Is the green bottle standing on the pad?'],
+      ['count', 'Is the answer 2?'],
+      ['nearest-hand', 'Is the object nearest the right hand held?'],
+      ['sort-two', 'Is each block on the pad of its own colour?'],
+      ['walk-to-ball', 'Did it stop within half a metre of the ball?'],
+    ],
+  );
+
+  // Re-exported seed with a different target derives the updated Scored line automatically.
+  assert.equal(
+    scoredCheck({
+      task: 'pick-named',
+      instruction: 'Pick up the red block and hold it.',
+      detail: 'holding the red block',
+    }),
+    'Is the red block held up?',
+  );
+  assert.equal(
+    scoredCheck({
+      task: 'count',
+      instruction: 'How many green objects are on the table in front of you? Answer with finish, giving just the number.',
+      detail: 'answered 3',
+    }),
+    'Is the answer 3?',
+  );
+  assert.equal(
+    scoredCheck({
+      task: 'nearest-hand',
+      instruction: 'Pick up whichever object on the table is nearest your left hand, and hold it.',
+      detail: 'holding the red can',
+    }),
+    'Is the object nearest the left hand held?',
+  );
+
+  // Contradictory instruction vs detail must throw (both directly and via kinebench.mjs CLI).
+  assert.throws(
+    () =>
+      scoredCheck({
+        task: 'pick-named',
+        instruction: 'Pick up the red block and hold it.',
+        detail: 'holding the yellow block',
+      }),
+    /does not match/i,
+  );
+  assert.throws(
+    () => scoredCheck({ task: 'no-such-task', instruction: 'Do something.', detail: 'done' }),
+    /unknown task/i,
+  );
+
+  const dir = await mkdtemp(join(tmpdir(), 'kb-mismatch-'));
+  const oracle = join(dir, 'oracle.jsonl');
+  const none = join(dir, 'null.jsonl');
+  const out = join(dir, 'kinebench.json');
+  await writeFile(oracle, `${EPISODE.replace('yellow block and hold', 'red block and hold')}\n`);
+  await writeFile(none, `${EPISODE}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', 'c'.repeat(40), '--out', out], { stdio: 'pipe' }),
+    /does not match/i,
+  );
 });
