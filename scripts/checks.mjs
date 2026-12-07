@@ -7,7 +7,7 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import sharp from 'sharp';
 
-const url = process.argv[2] ?? 'http://localhost:8787/';
+const url = process.argv[2] ?? process.env.URL ?? 'http://localhost:8787/';
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
@@ -40,12 +40,20 @@ async function check(name, body, { ignoreProblems = null } = {}) {
 }
 
 /** A page that records errors and Content-Security-Policy violations. */
-async function open(options = {}) {
+async function open({ allow404 = false, ...options } = {}) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, ...options });
   page.problems = [];
   page.on('pageerror', (e) => page.problems.push(e.message));
-  // The 404 page's own status is not a problem.
-  page.on('console', (m) => m.type() === 'error' && !/status of 404/.test(m.text()) && page.problems.push(m.text()));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const text = m.text();
+    // Only ignore the intentional /no-such-page document 404 when the caller opts in.
+    if (allow404 && /status of 404/.test(text)) {
+      const loc = m.location()?.url;
+      if (!loc || new URL(loc).pathname === '/no-such-page') return;
+    }
+    page.problems.push(text);
+  });
   if (options.javaScriptEnabled !== false) {
     await page.addInitScript(() =>
       document.addEventListener('securitypolicyviolation', (e) => console.error(`CSP blocked ${e.blockedURI} (${e.effectiveDirective})`)),
@@ -147,6 +155,30 @@ async function pixel(page, x, y) {
   return [...data.subarray(0, 3)];
 }
 
+/** WCAG 2.1 relative-luminance contrast ratio between two sRGB triples. */
+function contrastRatio(rgbA, rgbB) {
+  const lin = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const [l1, l2] = [lum(rgbA), lum(rgbB)].sort((a, b) => b - a);
+  return (l1 + 0.05) / (l2 + 0.05);
+}
+
+/** Parse computed CSS rgb(...) / rgba(...) into [r, g, b, a]. */
+function parseCssRgb(str) {
+  const m = str.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+}
+
+/** Composite a foreground [r, g, b, a] colour over an opaque background [r, g, b]. */
+function compositeRgb(fg, bg) {
+  const a = fg[3] ?? 1;
+  return [0, 1, 2].map((i) => Math.round(fg[i] * a + bg[i] * (1 - a)));
+}
+
 /** A response's headers, asking with a given Host header. */
 function head(path, host) {
   const target = new URL(path, url);
@@ -189,19 +221,46 @@ await check('headers', async () => {
 await check('csp', async () => {
   const page = await open();
   await ready(page);
-  // Bring in every model and the recorded run, so each fetch and each shader runs under the policy.
-  for (const selector of ['#intelligence', '#kinebench', '#hand1', '#glove1', '#dog1']) {
+  // Bring in every model and the recorded run with condition waits, so each fetch and shader runs under the policy without fixed-sleep flakes.
+  for (const [selector, asset] of [
+    ['#intelligence', 'run'],
+    ['#kinebench', null],
+    ['#hand1', 'hand1'],
+    ['#glove1', 'glove1'],
+    ['#dog1', 'dog1'],
+  ]) {
     await scrollTo(page, selector);
-    await page.waitForTimeout(2500);
+    if (!asset) continue;
+    await page
+      .waitForFunction(
+        (name) => (name === 'run' ? window.tkStage.runDuration != null : window.tkStage.models.has(name)),
+        asset,
+        { polling: 200, timeout: 60000 },
+      )
+      .catch(() => {});
   }
   const loaded = await page.evaluate(() => [...window.tkStage.models.keys()].sort().join() + (window.tkStage.runDuration ? ',run' : ''));
   const ran = await page.evaluate(() => document.documentElement.classList.contains('js'));
-  await page.goto(new URL('/no-such-page', url).href, { waitUntil: 'load' });
-  const ran404 = await page.evaluate(() => document.documentElement.classList.contains('js'));
   await page.close();
-  if (page.problems.length) return page.problems.slice(0, 3).join(' | ');
+  const page404 = await open({ allow404: true });
+  await page404.goto(new URL('/no-such-page', url).href, { waitUntil: 'load' });
+  const ran404 = await page404.evaluate(() => document.documentElement.classList.contains('js'));
+  await page404.close();
+  const problems = [...page.problems, ...page404.problems];
+  if (problems.length) return problems.slice(0, 3).join(' | ');
   if (!ran || !ran404) return 'the inline script did not run';
   if (loaded !== 'dog1,glove1,hand1,tk1,run') return `loaded only ${loaded}`;
+});
+
+await check('no-silent-404', async () => {
+  const page = await open();
+  await page.goto(url, { waitUntil: 'load' });
+  await page.evaluate(() => fetch('/definitely-missing-asset-check').catch(() => {}));
+  await page.waitForTimeout(200);
+  const idx = page.problems.findIndex((m) => /status of 404/.test(m));
+  if (idx !== -1) page.problems.splice(idx, 1);
+  await page.close();
+  if (idx === -1) return 'open() silently ignored an unexpected HTTP 404 console error';
 });
 
 await check('cloudflare-beacon', async () => {
@@ -288,6 +347,44 @@ await check('drag-released', async () => {
   });
   const dragging = () => page.evaluate(() => document.documentElement.classList.contains('dragging'));
   const problems = [];
+  // After stage-ready, the invisible .loader must never intercept Hero drag or allow selecting invisible text.
+  await page
+    .waitForFunction(() => getComputedStyle(document.querySelector('.loader')).opacity === '0', null, { timeout: 10000 })
+    .catch(() => {});
+  const loader = await page.evaluate(() => {
+    const el = document.querySelector('.loader');
+    const drag = document.querySelector('[data-drag]');
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const hit = document.elementFromPoint(cx, cy);
+    const style = getComputedStyle(el);
+    return {
+      cx,
+      cy,
+      opacity: style.opacity,
+      visibility: style.visibility,
+      pointerEvents: style.pointerEvents,
+      userSelect: style.userSelect,
+      hitIsDrag: hit === drag,
+      hitClass: hit?.className ?? null,
+    };
+  });
+  if (!loader.hitIsDrag || loader.pointerEvents !== 'none' || loader.userSelect !== 'none' || loader.visibility !== 'hidden') {
+    problems.push(`loader blocks drag after stage-ready: ${JSON.stringify(loader)}`);
+  }
+  await page.mouse.move(loader.cx, loader.cy);
+  await page.mouse.down();
+  await page.mouse.move(loader.cx - 80, loader.cy);
+  const loaderDrag = await page.evaluate(() => ({
+    dragging: document.documentElement.classList.contains('dragging'),
+    stageActive: window.tkStage.drag.active,
+    selection: window.getSelection()?.toString() ?? '',
+  }));
+  await page.mouse.up();
+  if (!loaderDrag.dragging || !loaderDrag.stageActive || loaderDrag.selection) {
+    problems.push(`drag across loader coordinates failed: ${JSON.stringify(loaderDrag)}`);
+  }
   for (const what of ['blur', 'pointercancel']) {
     await page.mouse.move(at[0], at[1]);
     await page.mouse.down();
@@ -669,9 +766,15 @@ await check('fetch-parallel', async () => {
 await check('shared-materials', async () => {
   const page = await open();
   await ready(page);
-  for (const selector of ['#kinebench', '#hand1', '#glove1', '#dog1']) {
+  for (const [selector, model] of [
+    ['#hand1', 'hand1'],
+    ['#glove1', 'glove1'],
+    ['#dog1', 'dog1'],
+  ]) {
     await scrollTo(page, selector);
-    await page.waitForTimeout(2500);
+    await page
+      .waitForFunction((name) => window.tkStage.models.has(name), model, { polling: 200, timeout: 60000 })
+      .catch(() => {});
   }
   const counts = await page.evaluate(() =>
     Object.fromEntries(
@@ -683,6 +786,7 @@ await check('shared-materials', async () => {
     ),
   );
   await page.close();
+  if (Object.keys(counts).length < 4) return `loaded only ${Object.keys(counts).sort().join()}`;
   const many = Object.entries(counts).filter(([, n]) => n > 3);
   if (many.length) return many.map(([name, n]) => `${name} has ${n} materials`).join(', ');
 });
@@ -717,17 +821,131 @@ await check('mobile-mission', async () => {
   }
 });
 
+await check('console-reachable', async () => {
+  const viewports = [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ];
+  for (const viewport of viewports) {
+    for (const mode of ['animated', 'reduce', 'no-js']) {
+      const page = await open({
+        viewport,
+        reducedMotion: mode === 'reduce' ? 'reduce' : 'no-preference',
+        javaScriptEnabled: mode !== 'no-js',
+      });
+      await page.goto(url, { waitUntil: 'load' });
+      if (mode !== 'no-js') {
+        await page.waitForFunction(() => document.documentElement.classList.contains('js'), null, { timeout: 15000 });
+      }
+      await page.evaluate(() => document.querySelector('#intelligence').scrollIntoView({ behavior: 'instant' }));
+      const state = await page.evaluate(() => {
+        const intel = document.querySelector('#intelligence');
+        const con = intel.querySelector('.console');
+        const task = intel.querySelector('[data-console-task]') ?? intel.querySelector('.row.user');
+        const log = intel.querySelector('.log');
+        const clock = intel.querySelector('[data-console-clock]')?.textContent?.trim() ?? '';
+        const expectedClock = `t+${Number(intel.dataset.run).toFixed(1).padStart(4, '0')} s`;
+        const conR = con.getBoundingClientRect();
+        const taskR = task?.getBoundingClientRect();
+        const logR = log.getBoundingClientRect();
+        const logStyle = getComputedStyle(log);
+        const taskVisiblePx = taskR
+          ? Math.max(0, Math.min(taskR.bottom, conR.bottom) - Math.max(taskR.top, conR.top))
+          : 0;
+        const rows = [...log.querySelectorAll('.row')];
+        const renderedRows = rows.filter((r) => getComputedStyle(r).display !== 'none');
+        log.scrollTop = 0;
+        const firstR = renderedRows[0]?.getBoundingClientRect();
+        const firstVisibleAtTop = firstR
+          ? Math.min(firstR.bottom, logR.bottom) - Math.max(firstR.top, logR.top) >= Math.min(10, firstR.height)
+          : false;
+        log.scrollTop = log.scrollHeight;
+        const maxScrollTop = log.scrollTop;
+        const lastR = renderedRows.at(-1)?.getBoundingClientRect();
+        const lastVisibleAtBottom = lastR
+          ? Math.min(lastR.bottom, logR.bottom) - Math.max(lastR.top, logR.top) >= Math.min(10, lastR.height)
+          : false;
+        return {
+          clock,
+          expectedClock,
+          taskText: task?.textContent?.trim() ?? '',
+          taskHeight: taskR?.height ?? 0,
+          taskVisiblePx,
+          taskInsideLog: task ? log.contains(task) : false,
+          logOverflowY: logStyle.overflowY,
+          logMask: logStyle.maskImage,
+          logRole: log.getAttribute('role'),
+          logLabel: log.getAttribute('aria-label'),
+          logTabindex: log.getAttribute('tabindex'),
+          logScrollHeight: log.scrollHeight,
+          logClientHeight: log.clientHeight,
+          maxScrollTop,
+          totalRows: rows.length,
+          renderedCount: renderedRows.length,
+          firstVisibleAtTop,
+          lastVisibleAtBottom,
+        };
+      });
+      await page.close();
+      const ctx = `${viewport.width}x${viewport.height} ${mode}`;
+      if (!state.taskText.includes('Pick up the red bottle') || state.taskHeight <= 0 || state.taskVisiblePx < state.taskHeight - 1) {
+        return `${ctx}: task prompt clipped or hidden (${JSON.stringify(state)})`;
+      }
+      if (state.taskInsideLog && state.logMask !== 'none') {
+        return `${ctx}: task prompt sits under .log fade mask (${JSON.stringify(state)})`;
+      }
+      if (mode === 'reduce' || mode === 'no-js') {
+        if (state.renderedCount !== state.totalRows) {
+          return `${ctx}: expected all ${state.totalRows} rows rendered, got ${state.renderedCount}`;
+        }
+        if (!['auto', 'scroll'].includes(state.logOverflowY) || state.logMask !== 'none') {
+          return `${ctx}: static console log not scrollable (${JSON.stringify(state)})`;
+        }
+        if (state.logRole !== 'region' || !state.logLabel || state.logTabindex !== '0') {
+          return `${ctx}: scrollable console log missing keyboard/region a11y (${JSON.stringify(state)})`;
+        }
+        if (!state.firstVisibleAtTop || !state.lastVisibleAtBottom || (state.logScrollHeight > state.logClientHeight + 1 && state.maxScrollTop <= 0)) {
+          return `${ctx}: static console rows not reachable by scrolling (${JSON.stringify(state)})`;
+        }
+        if (state.clock !== state.expectedClock) {
+          return `${ctx}: clock was ${JSON.stringify(state.clock)}, expected ${JSON.stringify(state.expectedClock)}`;
+        }
+      }
+    }
+  }
+});
+
 await check('no-js-reduced', async () => {
   const page = await open({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false, reducedMotion: 'reduce' });
   await page.goto(url, { waitUntil: 'load' });
-  const noJs = await page.evaluate(() => ({
-    loader: getComputedStyle(document.querySelector('.loader')).display,
-    drag: getComputedStyle(document.querySelector('.drag')).display,
-    deckBar: getComputedStyle(document.querySelector('#kinebench .deck-bar')).display,
-    ticks: getComputedStyle(document.querySelector('#kinebench .ticks')).display,
-    live: getComputedStyle(document.querySelector('.quantum .orbit-live')).display,
-    still: getComputedStyle(document.querySelector('.quantum .orbit-still')).display,
-  }));
+  const cdpNoJs = await page.context().newCDPSession(page);
+  const { nodes: axNodesNoJs } = await cdpNoJs.send('Accessibility.getFullAXTree');
+  const exposedTabpanels = axNodesNoJs.filter((n) => !n.ignored && n.role?.value === 'tabpanel').length;
+  const exposedTabs = axNodesNoJs.filter((n) => !n.ignored && n.role?.value === 'tab').length;
+  const noJs = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('#kinebench .card')].map((c) => {
+      const s = getComputedStyle(c);
+      const r = c.getBoundingClientRect();
+      return {
+        id: c.querySelector('.id')?.textContent?.trim() ?? '',
+        opacity: s.opacity,
+        visibility: s.visibility,
+        role: c.getAttribute('role'),
+        ariaHidden: c.getAttribute('aria-hidden'),
+        top: Math.round(r.top),
+        height: Math.round(r.height),
+      };
+    });
+    return {
+      loader: getComputedStyle(document.querySelector('.loader')).display,
+      drag: getComputedStyle(document.querySelector('.drag')).display,
+      deckBar: getComputedStyle(document.querySelector('#kinebench .deck-bar')).display,
+      ticks: getComputedStyle(document.querySelector('#kinebench .ticks')).display,
+      live: getComputedStyle(document.querySelector('.quantum .orbit-live')).display,
+      still: getComputedStyle(document.querySelector('.quantum .orbit-still')).display,
+      cards,
+    };
+  });
   const art = page.locator('.art.quantum');
   await art.scrollIntoViewIfNeeded();
   const s1 = await art.screenshot();
@@ -736,6 +954,14 @@ await check('no-js-reduced', async () => {
   await page.close();
   if (noJs.loader !== 'none' || noJs.drag !== 'none' || noJs.deckBar !== 'none' || noJs.ticks !== 'none') {
     return `no-js left inert controls visible: ${JSON.stringify(noJs)}`;
+  }
+  const visibleCards = noJs.cards.filter((c) => c.opacity === '1' && c.visibility === 'visible' && c.height > 0);
+  const distinctTops = new Set(visibleCards.map((c) => c.top)).size;
+  if (visibleCards.length !== 6 || distinctTops !== 6) {
+    return `no-js did not show all 6 KineBench tasks stacked cleanly: ${JSON.stringify(noJs.cards)}`;
+  }
+  if (exposedTabpanels > 0 && exposedTabs === 0) {
+    return `no-js exposed ${exposedTabpanels} orphan tabpanel(s) with 0 tabs`;
   }
   if (noJs.live !== 'none' || noJs.still === 'none' || !s1.equals(s2)) return 'Bloch sphere animated under no-js + reduced-motion';
 
@@ -754,6 +980,8 @@ await check('no-js-reduced', async () => {
       row: getComputedStyle(document.querySelector('#intelligence .row.shown')).animationName,
       spin: getComputedStyle(document.querySelector('#intelligence .spin')).animationName,
       card: getComputedStyle(document.querySelector('#kinebench .card')).transitionDuration,
+      stage: getComputedStyle(document.querySelector('.stage')).transitionDuration,
+      loader: getComputedStyle(document.querySelector('.loader')).transitionDuration,
       expectedClock: `t+${duration.toFixed(1).padStart(4, '0')} s`,
       totalRows,
       shownBefore,
@@ -766,7 +994,9 @@ await check('no-js-reduced', async () => {
     clockMid: document.querySelector('#intelligence [data-console-clock]').textContent?.trim(),
   }));
   await red.close();
-  if (anims.row !== 'none' || anims.spin !== 'none' || anims.card !== '0s') return `reduced-motion left animations: ${JSON.stringify(anims)}`;
+  if (anims.row !== 'none' || anims.spin !== 'none' || anims.card !== '0s' || anims.stage !== '0s' || anims.loader !== '0s') {
+    return `reduced-motion left animations/transitions: ${JSON.stringify(anims)}`;
+  }
   if (
     anims.clockBefore !== anims.expectedClock ||
     anims.shownBefore !== anims.totalRows ||
@@ -780,7 +1010,16 @@ await check('no-js-reduced', async () => {
 await check('kinebench-a11y', async () => {
   const page = await open({ reducedMotion: 'reduce' });
   await ready(page);
+  const cdpAx = await page.context().newCDPSession(page);
+  const { nodes: axNodes } = await cdpAx.send('Accessibility.getFullAXTree');
+  const axCarousel = axNodes.find(
+    (n) =>
+      !n.ignored &&
+      (n.role?.value === 'region' || n.role?.value === 'group') &&
+      n.properties?.some((p) => p.name === 'roledescription' && p.value?.value === 'carousel'),
+  );
   const info = await page.evaluate(() => {
+    const deck = document.querySelector('[data-deck]');
     const ticks = document.querySelector('#kinebench .ticks');
     const tab = ticks.querySelector('button');
     const firstId = document.querySelector('#kb-panel-0 .id')?.textContent?.trim();
@@ -788,6 +1027,10 @@ await check('kinebench-a11y', async () => {
     const navSvg = document.querySelector('[data-nav] .brand svg');
     const toggle = document.querySelector('[data-deck-toggle]');
     return {
+      deckRole: deck.getAttribute('role'),
+      deckRoledescription: deck.getAttribute('aria-roledescription'),
+      deckLabel: deck.getAttribute('aria-label'),
+      panelRole: document.querySelector('#kb-panel-0')?.getAttribute('role'),
       role: ticks.getAttribute('role'),
       tabRole: tab.getAttribute('role'),
       tabLabel: tab.getAttribute('aria-label'),
@@ -846,7 +1089,16 @@ await check('kinebench-a11y', async () => {
   await page.click('[data-nav-link][href="#mission"]');
   const anchor = await page.evaluate(() => ({ hash: location.hash, tag: document.activeElement?.tagName }));
   await page.close();
-  if (info.role !== 'tablist' || info.tabRole !== 'tab') return `bad KineBench roles: ${JSON.stringify(info)}`;
+  if (
+    info.deckRole !== 'region' ||
+    info.deckRoledescription !== 'carousel' ||
+    !info.deckLabel ||
+    !axCarousel ||
+    !axCarousel.name?.value
+  ) {
+    return `missing APG carousel semantics on [data-deck]: dom=${JSON.stringify({ role: info.deckRole, roledescription: info.deckRoledescription, label: info.deckLabel })}, ax=${JSON.stringify(axCarousel ? { role: axCarousel.role?.value, name: axCarousel.name?.value } : null)}`;
+  }
+  if (info.panelRole !== 'tabpanel' || info.role !== 'tablist' || info.tabRole !== 'tab') return `bad KineBench roles: ${JSON.stringify(info)}`;
   if (info.tabLabel !== info.firstId) return `tab aria-label ${JSON.stringify(info.tabLabel)} should match task id ${JSON.stringify(info.firstId)}`;
   if (info.tabH < 24 || info.scrollW < 24) return `target below 24px: tabH=${info.tabH}, scrollW=${info.scrollW}`;
   if (info.navHidden !== 'true') return 'Nav Lockup SVG missing aria-hidden="true"';
@@ -877,6 +1129,31 @@ await check('kinebench-a11y', async () => {
   // Normal motion: accessible pause/play toggle button (>= 44px target, first focusable in deck) pauses and resumes rotation.
   const deckPage = await open();
   await ready(deckPage);
+  // Before scrolling the deck into view, .deck.waiting holds the selected tick at t=0 (scaleX(0)) in non-paused state:
+  // verify WCAG 1.4.11 >= 3.2:1 contrast AND immediate visual distinction between selected and unselected ticks at t=0.
+  const waitingTickStyles = await deckPage.evaluate(() => {
+    const deck = document.querySelector('[data-deck]');
+    const sel = document.querySelector('#kb-tab-0 span');
+    const unsel = document.querySelector('#kb-tab-1 span');
+    return {
+      deckBg: getComputedStyle(deck).backgroundColor,
+      selBg: getComputedStyle(sel).backgroundColor,
+      unselBg: getComputedStyle(unsel).backgroundColor,
+      selH: sel.getBoundingClientRect().height,
+      unselH: unsel.getBoundingClientRect().height,
+    };
+  });
+  const deckBgRgb = parseCssRgb(waitingTickStyles.deckBg);
+  const selWaitRgb = compositeRgb(parseCssRgb(waitingTickStyles.selBg), deckBgRgb);
+  const unselWaitRgb = compositeRgb(parseCssRgb(waitingTickStyles.unselBg), deckBgRgb);
+  const unselWaitRatio = contrastRatio(unselWaitRgb, deckBgRgb);
+  const selWaitRatio = contrastRatio(selWaitRgb, deckBgRgb);
+  if (unselWaitRatio < 3.2 || selWaitRatio < 3.2) {
+    return `KineBench tick contrast below 3.2:1 at t=0: unselected=${unselWaitRatio.toFixed(2)}:1, selected=${selWaitRatio.toFixed(2)}:1 (${JSON.stringify(waitingTickStyles)})`;
+  }
+  if (waitingTickStyles.selH <= waitingTickStyles.unselH && selWaitRgb.every((v, i) => Math.abs(v - unselWaitRgb[i]) <= 8)) {
+    return `selected KineBench tick indistinguishable from unselected at t=0: ${JSON.stringify(waitingTickStyles)}`;
+  }
   await settleDeck(deckPage);
   const toggleInfo = await deckPage.evaluate(() => {
     const deck = document.querySelector('[data-deck]');
@@ -1048,7 +1325,31 @@ await check('kinebench-a11y', async () => {
   await deckPage.click('#kb-tab-4');
   const sortTwoDwell = await currentDwell(deckPage);
   const sortTwoDiag = await deckDiag(deckPage);
+  // Sample rendered pixels of unselected (#kb-tab-5) and paused-at-t=0 selected (#kb-tab-4) ticks against .deck background.
+  const tickCoords = await deckPage.evaluate(() => {
+    const deckR = document.querySelector('[data-deck]').getBoundingClientRect();
+    const selR = document.querySelector('#kb-tab-4 span').getBoundingClientRect();
+    const unselR = document.querySelector('#kb-tab-5 span').getBoundingClientRect();
+    return {
+      bg: [Math.round(deckR.left + 12), Math.round(selR.top - 10)],
+      sel: [Math.round(selR.left + selR.width / 2), Math.round(selR.top + selR.height / 2)],
+      unsel: [Math.round(unselR.left + unselR.width / 2), Math.round(unselR.top + unselR.height / 2)],
+      selH: selR.height,
+      unselH: unselR.height,
+    };
+  });
+  const bgPx = await pixel(deckPage, tickCoords.bg[0], tickCoords.bg[1]);
+  const selPx = await pixel(deckPage, tickCoords.sel[0], tickCoords.sel[1]);
+  const unselPx = await pixel(deckPage, tickCoords.unsel[0], tickCoords.unsel[1]);
+  const unselPxRatio = contrastRatio(unselPx, bgPx);
+  const selPxRatio = contrastRatio(selPx, bgPx);
   await deckPage.close();
+  if (unselPxRatio < 3.2 || selPxRatio < 3.2) {
+    return `rendered KineBench tick pixel contrast below 3.2:1: bg=${JSON.stringify(bgPx)}, unsel=${JSON.stringify(unselPx)} (${unselPxRatio.toFixed(2)}:1), sel=${JSON.stringify(selPx)} (${selPxRatio.toFixed(2)}:1)`;
+  }
+  if (tickCoords.selH <= tickCoords.unselH || selPx.every((v, i) => Math.abs(v - unselPx[i]) <= 8)) {
+    return `selected KineBench tick paused at t=0 not visually distinct from unselected: coords=${JSON.stringify(tickCoords)}, unsel=${JSON.stringify(unselPx)}, sel=${JSON.stringify(selPx)}`;
+  }
   if (stayedPausedAfterBlur.label !== 'Play task rotation' || !stayedPausedAfterBlur.waiting || !stayedPausedAfterBlur.paused) {
     return `deck resumed on focusout after keyboard selection: ${JSON.stringify(stayedPausedAfterBlur)}`;
   }
