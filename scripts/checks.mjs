@@ -84,21 +84,26 @@ const deckDiag = (p) =>
   p.evaluate(() => {
     const deck = document.querySelector('[data-deck]');
     const toggle = deck?.querySelector('[data-deck-toggle]');
+    const rect = deck?.getBoundingClientRect();
+    const inView = rect ? rect.top <= window.innerHeight * 0.8 && rect.bottom >= window.innerHeight * 0.2 : false;
     return {
       scrollY: Math.round(window.scrollY),
-      deckTop: deck ? Math.round(deck.getBoundingClientRect().top) : null,
+      deckTop: rect ? Math.round(rect.top) : null,
+      inView,
       classes: deck?.className ?? null,
+      waiting: deck?.classList.contains('waiting') ?? null,
+      paused: deck?.classList.contains('paused') ?? null,
       label: toggle?.getAttribute('aria-label') ?? null,
       text: toggle?.textContent?.trim() ?? null,
-      paused: deck?.classList.contains('paused') ?? null,
     };
   });
 
-/** Scroll [data-deck] cleanly into view and wait for two consecutive animation frames with stable scrollY. */
+/** Scroll [data-deck] cleanly into view and wait for its reveal transition and two animation frames with stable scrollY. */
 async function settleDeck(page, { expectActive = true } = {}) {
   await page.evaluate(() => {
     window.__deckStable = null;
-    document.querySelector('[data-deck]').scrollIntoView({ block: 'center' });
+    window.__deckRescrolls = 0;
+    document.querySelector('[data-deck]').scrollIntoView({ block: 'center', behavior: 'instant' });
   });
   await page.waitForFunction(
     (needActive) => {
@@ -106,17 +111,29 @@ async function settleDeck(page, { expectActive = true } = {}) {
       if (!deck) return false;
       const y = Math.round(window.scrollY);
       const rect = deck.getBoundingClientRect();
+      const top = Math.round(rect.top);
       const inView = rect.top <= window.innerHeight * 0.8 && rect.bottom >= window.innerHeight * 0.2;
-      const ok = inView && (!needActive || !deck.classList.contains('waiting'));
-      if (!ok) {
+      if (!inView) {
+        window.__deckStable = null;
+        if (window.__deckRescrolls < 2) {
+          window.__deckRescrolls++;
+          deck.scrollIntoView({ block: 'center', behavior: 'instant' });
+        }
+        return false;
+      }
+      // Wait for [data-reveal]'s 1.2s transform/opacity transition to finish so Playwright's click
+      // stability check never falls back to retry #1 (`scrollIntoView({ block: 'end' })`, which
+      // drops deckTop below the 80% ScrollTrigger line and re-engages the 'screen' hold).
+      const revealSettled = getComputedStyle(deck).transform === 'none' && deck.getAnimations().length === 0;
+      if (!revealSettled || (needActive && deck.classList.contains('waiting'))) {
         window.__deckStable = null;
         return false;
       }
-      if (window.__deckStable && window.__deckStable.y === y) {
+      if (window.__deckStable && window.__deckStable.y === y && window.__deckStable.top === top) {
         window.__deckStable.frames++;
         return window.__deckStable.frames >= 2;
       }
-      window.__deckStable = { y, frames: 1 };
+      window.__deckStable = { y, top, frames: 1 };
       return false;
     },
     expectActive,
@@ -505,7 +522,16 @@ await check('reduced-motion-live', async () => {
   }
   await pageA.evaluate(() => window.scrollTo(0, 0));
   const settledA = await pageA
-    .waitForFunction(() => !window.tkStage.running, null, { polling: 250, timeout: 30000 })
+    .waitForFunction(
+      () =>
+        window.tkStage.visible &&
+        window.tkStage.shot.model === 'tk1' &&
+        !window.tkStage.shot.run &&
+        window.tkStage.frames <= 0 &&
+        !window.tkStage.running,
+      null,
+      { polling: 250, timeout: 30000 },
+    )
     .then(() => true, () => false);
   const frameA = () => pageA.evaluate(() => window.tkStage.renderer.info.render.frame);
   const fStart = await frameA();
@@ -572,7 +598,11 @@ await check('reduced-motion-live', async () => {
   await pageB.evaluate(() => window.scrollTo(0, 0));
   const fBeforeB = await pageB.evaluate(() => window.tkStage.renderer.info.render.frame);
   const webglResumed = await pageB
-    .waitForFunction((start) => window.tkStage.renderer.info.render.frame > start + 1, fBeforeB, { polling: 250, timeout: 30000 })
+    .waitForFunction(
+      (start) => window.tkStage.visible && window.tkStage.running && window.tkStage.renderer.info.render.frame > start + 4,
+      fBeforeB,
+      { polling: 250, timeout: 30000 },
+    )
     .then(() => true, () => false);
   const dragSetup = await pageB.evaluate(() => {
     const drag = document.querySelector('[data-drag]');
@@ -749,7 +779,7 @@ await check('no-js-reduced', async () => {
 
 await check('kinebench-a11y', async () => {
   const page = await open({ reducedMotion: 'reduce' });
-  await page.goto(url, { waitUntil: 'load' });
+  await ready(page);
   const info = await page.evaluate(() => {
     const ticks = document.querySelector('#kinebench .ticks');
     const tab = ticks.querySelector('button');
@@ -846,9 +876,8 @@ await check('kinebench-a11y', async () => {
 
   // Normal motion: accessible pause/play toggle button (>= 44px target, first focusable in deck) pauses and resumes rotation.
   const deckPage = await open();
-  await deckPage.goto(url, { waitUntil: 'load' });
-  await deckPage.evaluate(() => document.querySelector('[data-deck]').scrollIntoView({ block: 'center' }));
-  await deckPage.waitForFunction(() => !document.querySelector('[data-deck]').classList.contains('waiting'), null, { timeout: 10000 });
+  await ready(deckPage);
+  await settleDeck(deckPage);
   const toggleInfo = await deckPage.evaluate(() => {
     const deck = document.querySelector('[data-deck]');
     const firstFocusable = deck.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
@@ -864,67 +893,171 @@ await check('kinebench-a11y', async () => {
       text: toggle.textContent?.trim(),
     };
   });
-  if (!toggleInfo) return 'missing [data-deck-toggle] pause/play control';
-  if (!toggleInfo.isFirst) return 'deck toggle is not the first focusable element inside [data-deck]';
-  if (toggleInfo.w < 44 || toggleInfo.h < 44) return `deck toggle target below 44px: ${Math.round(toggleInfo.w)}x${Math.round(toggleInfo.h)}`;
-  if (toggleInfo.hasPressed || toggleInfo.label !== 'Pause task rotation' || toggleInfo.text !== 'Pause') {
-    return `bad initial deck toggle attributes: ${JSON.stringify(toggleInfo)}`;
+  const initialDiag = await deckDiag(deckPage);
+  if (!toggleInfo) return `missing [data-deck-toggle] pause/play control (${JSON.stringify(initialDiag)})`;
+  if (!toggleInfo.isFirst) return `deck toggle is not the first focusable element inside [data-deck] (${JSON.stringify(initialDiag)})`;
+  if (toggleInfo.w < 44 || toggleInfo.h < 44) {
+    return `deck toggle target below 44px: ${Math.round(toggleInfo.w)}x${Math.round(toggleInfo.h)} (${JSON.stringify(initialDiag)})`;
   }
-  const activeTabIndex = (p) =>
-    p.evaluate(() => [...document.querySelectorAll('#kinebench [data-tick]')].findIndex((b) => b.getAttribute('aria-selected') === 'true'));
-  const currentDwell = (p) =>
-    p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('[data-deck]')).getPropertyValue('--dwell')) || 4200);
+  if (toggleInfo.hasPressed || toggleInfo.label !== 'Pause task rotation' || toggleInfo.text !== 'Pause') {
+    return `bad initial deck toggle attributes: ${JSON.stringify({ toggleInfo, diag: initialDiag })}`;
+  }
   await deckPage.click('[data-deck-toggle]');
   const pausedIdx = await activeTabIndex(deckPage);
   const pausedDwell = await currentDwell(deckPage);
-  const pausedState = await deckPage.evaluate(() => ({
-    label: document.querySelector('[data-deck-toggle]')?.getAttribute('aria-label'),
-    text: document.querySelector('[data-deck-toggle]')?.textContent?.trim(),
-    paused: document.querySelector('[data-deck]')?.classList.contains('paused'),
-  }));
+  const pausedState = await deckDiag(deckPage);
   await deckPage.waitForTimeout(pausedDwell + 600);
   const afterHoldIdx = await activeTabIndex(deckPage);
+  const afterHoldDiag = await deckDiag(deckPage);
   if (pausedState.label !== 'Play task rotation' || pausedState.text !== 'Play' || !pausedState.paused || afterHoldIdx !== pausedIdx) {
-    return `deck did not stay paused across dwell (${JSON.stringify(pausedState)}, idx ${pausedIdx} -> ${afterHoldIdx})`;
+    return `deck did not stay paused across dwell (before=${JSON.stringify(pausedState)}, after=${JSON.stringify(afterHoldDiag)}, idx ${pausedIdx} -> ${afterHoldIdx})`;
   }
   await deckPage.click('[data-deck-toggle]');
-  const resumedState = await deckPage.evaluate(() => ({
-    label: document.querySelector('[data-deck-toggle]')?.getAttribute('aria-label'),
-    text: document.querySelector('[data-deck-toggle]')?.textContent?.trim(),
-    paused: document.querySelector('[data-deck]')?.classList.contains('paused'),
-  }));
+  const resumedState = await deckDiag(deckPage);
+  if (resumedState.label !== 'Pause task rotation' || resumedState.text !== 'Pause' || resumedState.paused) {
+    return `second toggle click did not clear pause state: ${JSON.stringify(resumedState)}`;
+  }
+  if (resumedState.waiting) {
+    if (!resumedState.inView) {
+      return `deck held off-screen before resume wait (screen hold active): ${JSON.stringify(resumedState)}`;
+    }
+    return `deck still waiting before resume wait: ${JSON.stringify(resumedState)}`;
+  }
   const advanced = await deckPage
     .waitForFunction(
       (prev) => [...document.querySelectorAll('#kinebench [data-tick]')].findIndex((b) => b.getAttribute('aria-selected') === 'true') !== prev,
       pausedIdx,
-      { timeout: pausedDwell + 1500 },
+      { polling: 100, timeout: pausedDwell + 1500 },
     )
     .then(() => true, () => false);
+  if (!advanced) {
+    const afterAdvanceDiag = await deckDiag(deckPage);
+    if (!afterAdvanceDiag.inView && afterAdvanceDiag.waiting) {
+      return `deck drifted off-screen during resume wait (screen hold active): before=${JSON.stringify(resumedState)}, after=${JSON.stringify(afterAdvanceDiag)}`;
+    }
+    return `deck did not resume after second toggle click: before=${JSON.stringify(resumedState)}, after=${JSON.stringify(afterAdvanceDiag)}, advanced=${advanced}`;
+  }
+
+  // APG Carousel Pattern: Tabbing onto the toggle pauses stickily; Shift+Tab off it must NOT resume rotation;
+  // Tabbing back and activating via Space resumes rotation.
+  await deckPage.mouse.move(0, 0);
+  await settleDeck(deckPage);
+  await deckPage.evaluate(() => {
+    const deck = document.querySelector('[data-deck]');
+    const prev = document.createElement('button');
+    prev.type = 'button';
+    prev.dataset.testBeforeDeck = '';
+    prev.textContent = 'Before deck';
+    prev.style.cssText = 'display:block;width:1px;height:1px;padding:0;border:0;margin:0;opacity:0;';
+    deck.before(prev);
+    prev.focus({ preventScroll: true });
+  });
+  await deckPage.keyboard.press('Tab');
+  const onToggle = await deckPage.evaluate(() => {
+    const toggle = document.querySelector('[data-deck-toggle]');
+    return {
+      isActive: document.activeElement === toggle,
+      focusVisible: toggle?.matches(':focus-visible') ?? false,
+    };
+  });
+  const onToggleDiag = await deckDiag(deckPage);
+  if (
+    !onToggle.isActive ||
+    !onToggle.focusVisible ||
+    onToggleDiag.label !== 'Play task rotation' ||
+    onToggleDiag.text !== 'Play' ||
+    !onToggleDiag.paused ||
+    !onToggleDiag.waiting
+  ) {
+    return `Tab onto deck toggle did not pause rotation stickily: ${JSON.stringify({ onToggle, diag: onToggleDiag })}`;
+  }
+  const idxBeforeShiftTab = await activeTabIndex(deckPage);
+  const dwellBeforeShiftTab = await currentDwell(deckPage);
+  await deckPage.keyboard.press('Shift+Tab');
+  const leftDeck = await deckPage.evaluate(() => {
+    const prev = document.querySelector('[data-test-before-deck]');
+    const deck = document.querySelector('[data-deck]');
+    return document.activeElement === prev && !deck.contains(document.activeElement);
+  });
+  const afterShiftTabImmediate = await deckDiag(deckPage);
+  if (
+    !leftDeck ||
+    !afterShiftTabImmediate.inView ||
+    !afterShiftTabImmediate.paused ||
+    !afterShiftTabImmediate.waiting ||
+    afterShiftTabImmediate.label !== 'Play task rotation'
+  ) {
+    return `Shift+Tab off deck toggle released pause: ${JSON.stringify({ leftDeck, diag: afterShiftTabImmediate })}`;
+  }
+  await deckPage.waitForTimeout(dwellBeforeShiftTab + 1000);
+  const idxAfterShiftTab = await activeTabIndex(deckPage);
+  const afterShiftTabWait = await deckDiag(deckPage);
+  if (
+    idxAfterShiftTab !== idxBeforeShiftTab ||
+    !afterShiftTabWait.inView ||
+    !afterShiftTabWait.paused ||
+    !afterShiftTabWait.waiting ||
+    afterShiftTabWait.label !== 'Play task rotation'
+  ) {
+    return `Shift+Tab off deck toggle resumed rotation: idx ${idxBeforeShiftTab} -> ${idxAfterShiftTab}, diag=${JSON.stringify(afterShiftTabWait)}`;
+  }
+  await deckPage.keyboard.press('Tab');
+  const backOnToggle = await deckPage.evaluate(() => {
+    const toggle = document.querySelector('[data-deck-toggle]');
+    return {
+      isActive: document.activeElement === toggle,
+      focusVisible: toggle?.matches(':focus-visible') ?? false,
+    };
+  });
+  await deckPage.keyboard.press('Space');
+  const afterSpaceDiag = await deckDiag(deckPage);
+  if (!backOnToggle.isActive || !backOnToggle.focusVisible) {
+    return `Tab back did not refocus deck toggle: ${JSON.stringify({ backOnToggle, diag: afterSpaceDiag })}`;
+  }
+  if (afterSpaceDiag.label !== 'Pause task rotation' || afterSpaceDiag.text !== 'Pause' || afterSpaceDiag.paused) {
+    return `Space on deck toggle did not resume rotation: ${JSON.stringify(afterSpaceDiag)}`;
+  }
+  if (afterSpaceDiag.waiting) {
+    if (!afterSpaceDiag.inView) {
+      return `deck held off-screen before Space resume wait (screen hold active): ${JSON.stringify(afterSpaceDiag)}`;
+    }
+    return `deck stayed waiting after Space on deck toggle: ${JSON.stringify(afterSpaceDiag)}`;
+  }
+  const advancedAfterSpace = await deckPage
+    .waitForFunction(
+      (prev) => [...document.querySelectorAll('#kinebench [data-tick]')].findIndex((b) => b.getAttribute('aria-selected') === 'true') !== prev,
+      idxBeforeShiftTab,
+      { polling: 100, timeout: dwellBeforeShiftTab + 1500 },
+    )
+    .then(() => true, () => false);
+  await deckPage.evaluate(() => document.querySelector('[data-test-before-deck]')?.remove());
+  if (!advancedAfterSpace) {
+    const finalSpaceDiag = await deckDiag(deckPage);
+    if (!finalSpaceDiag.inView && finalSpaceDiag.waiting) {
+      return `deck drifted off-screen during Space resume wait (screen hold active): before=${JSON.stringify(afterSpaceDiag)}, after=${JSON.stringify(finalSpaceDiag)}`;
+    }
+    return `deck did not advance after Tab + Space resume: before=${JSON.stringify(afterSpaceDiag)}, after=${JSON.stringify(finalSpaceDiag)}`;
+  }
+
   // Keyboard selection pauses rotation and stays paused after focus leaves the deck (APG carousel pattern).
   await deckPage.locator('#kb-tab-0').focus();
   await deckPage.keyboard.press('ArrowRight');
   await deckPage.evaluate(() => document.querySelector('#kb-tab-1').blur());
-  const stayedPausedAfterBlur = await deckPage.evaluate(() => ({
-    label: document.querySelector('[data-deck-toggle]')?.getAttribute('aria-label'),
-    waiting: document.querySelector('[data-deck]')?.classList.contains('waiting'),
-  }));
+  const stayedPausedAfterBlur = await deckDiag(deckPage);
   // Longer tasks like sort-two scale dwell above the 4.2 s base so they remain readable.
   await deckPage.click('#kb-tab-4');
   const sortTwoDwell = await currentDwell(deckPage);
+  const sortTwoDiag = await deckDiag(deckPage);
   await deckPage.close();
-  if (resumedState.label !== 'Pause task rotation' || resumedState.text !== 'Pause' || resumedState.paused || !advanced) {
-    return `deck did not resume after second toggle click (${JSON.stringify(resumedState)}, advanced=${advanced})`;
-  }
-  if (stayedPausedAfterBlur.label !== 'Play task rotation' || !stayedPausedAfterBlur.waiting) {
+  if (stayedPausedAfterBlur.label !== 'Play task rotation' || !stayedPausedAfterBlur.waiting || !stayedPausedAfterBlur.paused) {
     return `deck resumed on focusout after keyboard selection: ${JSON.stringify(stayedPausedAfterBlur)}`;
   }
-  if (sortTwoDwell < 8000) return `sort-two dwell not scaled for reading length (${sortTwoDwell} ms)`;
+  if (sortTwoDwell < 8000) return `sort-two dwell not scaled for reading length (${sortTwoDwell} ms, diag=${JSON.stringify(sortTwoDiag)})`;
 
   // Touch emulation: tapping a tab pauses auto-advance past its full dwell (WCAG 2.2.2).
   const touchPage = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  await touchPage.goto(url, { waitUntil: 'load' });
-  await touchPage.evaluate(() => document.querySelector('[data-deck]').scrollIntoView({ block: 'center' }));
-  await touchPage.waitForTimeout(400);
+  await ready(touchPage);
+  await settleDeck(touchPage);
   await touchPage.locator('#kb-tab-1').tap();
   const tapDwell = await currentDwell(touchPage);
   const tapBefore = await touchPage.evaluate(() => ({
@@ -932,11 +1065,13 @@ await check('kinebench-a11y', async () => {
     panelHidden: document.querySelector('#kb-panel-1').getAttribute('aria-hidden'),
     label: document.querySelector('[data-deck-toggle]')?.getAttribute('aria-label'),
   }));
+  const tapBeforeDiag = await deckDiag(touchPage);
   await touchPage.waitForTimeout(tapDwell + 600);
   const tapAfter = await touchPage.evaluate(() => ({
     selected: document.querySelector('#kb-tab-1').getAttribute('aria-selected'),
     panelHidden: document.querySelector('#kb-panel-1').getAttribute('aria-hidden'),
   }));
+  const tapAfterDiag = await deckDiag(touchPage);
   await touchPage.close();
   if (
     tapBefore.selected !== 'true' ||
@@ -945,7 +1080,7 @@ await check('kinebench-a11y', async () => {
     tapAfter.selected !== 'true' ||
     tapAfter.panelHidden !== 'false'
   ) {
-    return `touch tap did not hold selected card past dwell: before=${JSON.stringify(tapBefore)}, after=${JSON.stringify(tapAfter)}`;
+    return `touch tap did not hold selected card past dwell: before=${JSON.stringify({ ...tapBefore, ...tapBeforeDiag })}, after=${JSON.stringify({ ...tapAfter, ...tapAfterDiag })}`;
   }
 });
 
