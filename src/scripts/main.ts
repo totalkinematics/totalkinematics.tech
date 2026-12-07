@@ -157,18 +157,32 @@ function setupDeck() {
   if (!deck) return;
   const cards = $$('[data-card]', deck);
   const ticks = $$<HTMLButtonElement>('[data-tick]', deck);
+  const toggle = $<HTMLButtonElement>('[data-deck-toggle]', deck);
+  const toggleLabel = $('[data-deck-toggle-label]', deck);
   const status = $('[data-deck-status]', deck);
   const DWELL = 4200;
+  // Scale dwell time by card word count (~240 wpm -> 250 ms/word) so longer cards like sort-two can be read.
+  const dwells = cards.map((c) => {
+    const words = (c.textContent ?? '').trim().split(/\s+/).filter(Boolean).length;
+    return Math.max(DWELL, words * 250);
+  });
   let index = 0;
   let timer = 0;
-  let left = DWELL;
+  let left = dwells[0] ?? DWELL;
   let since = 0;
-  // The deck waits while it is off screen, hidden in a background tab, or while the reader's pointer/focus is on it.
+  // The deck waits while off screen, hidden in a background tab, hovered, focused on its toggle, or paused by the reader.
   const waits = new Set<string>(document.hidden ? ['screen', 'hidden'] : ['screen']);
 
+  const syncToggle = () => {
+    const paused = waits.has('user');
+    deck.classList.toggle('paused', paused);
+    if (toggle) toggle.setAttribute('aria-label', paused ? 'Play task rotation' : 'Pause task rotation');
+    if (toggleLabel) toggleLabel.textContent = paused ? 'Play' : 'Pause';
+  };
   const go = () => {
     window.clearTimeout(timer);
     deck.classList.toggle('waiting', waits.size > 0);
+    syncToggle();
     if (waits.size || reduced) return;
     since = performance.now();
     timer = window.setTimeout(() => show(index + 1), left);
@@ -181,6 +195,8 @@ function setupDeck() {
   };
   const show = (next: number, announce = false) => {
     index = (next + cards.length) % cards.length;
+    const dwell = dwells[index] ?? DWELL;
+    deck.style.setProperty('--dwell', `${dwell}ms`);
     cards.forEach((c, i) => c.setAttribute('aria-hidden', String(i !== index)));
     ticks.forEach((t, i) => {
       t.setAttribute('aria-selected', String(i === index));
@@ -193,12 +209,27 @@ function setupDeck() {
       const ins = card.querySelector('.ins')?.textContent?.trim() ?? '';
       status.textContent = `${id}: ${ins}`;
     }
-    left = DWELL;
+    left = dwell;
     go();
   };
 
+  toggle?.addEventListener('click', () => {
+    if (waits.has('user')) {
+      // Explicitly resuming clears hover/focus holds from activating the toggle itself.
+      waits.delete('user');
+      waits.delete('pointer');
+      waits.delete('focus');
+      go();
+    } else {
+      wait('user', true);
+    }
+  });
+
   ticks.forEach((t, i) => {
-    t.addEventListener('click', () => i !== index && show(i, true));
+    t.addEventListener('click', () => {
+      wait('user', true);
+      if (i !== index) show(i, true);
+    });
     t.addEventListener('keydown', (e) => {
       let target: number | null = null;
       if (e.key === 'ArrowRight') target = (i + 1) % ticks.length;
@@ -207,16 +238,25 @@ function setupDeck() {
       else if (e.key === 'End') target = ticks.length - 1;
       if (target === null) return;
       e.preventDefault();
-      ticks[target].focus();
+      wait('user', true);
+      // Update ARIA state before moving focus so assistive technology reads the new tab as selected on focus.
       show(target, true);
+      ticks[target].focus();
     });
   });
-  deck.style.setProperty('--dwell', `${DWELL}ms`);
+  deck.style.setProperty('--dwell', `${dwells[0] ?? DWELL}ms`);
   deck.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && wait('pointer', true));
   deck.addEventListener('pointerleave', () => wait('pointer', false));
-  // A click leaves focus on its tick. Only focus the reader brought by keyboard holds the deck.
-  deck.addEventListener('focusin', (e) => (e.target as Element).matches(':focus-visible') && wait('focus', true));
-  deck.addEventListener('focusout', () => wait('focus', false));
+  // Keyboard focus on a tab holds the deck until resumed via the toggle; focus on the toggle holds only while on it.
+  deck.addEventListener('focusin', (e) => {
+    const target = e.target as Element;
+    if (!target.matches(':focus-visible')) return;
+    if (target === toggle) wait('focus', true);
+    else wait('user', true);
+  });
+  deck.addEventListener('focusout', (e) => {
+    if (e.target === toggle) wait('focus', false);
+  });
   document.addEventListener('visibilitychange', () => wait('hidden', document.hidden));
   ScrollTrigger.create({
     trigger: deck,
