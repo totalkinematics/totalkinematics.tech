@@ -68,7 +68,14 @@ function head(path, host) {
   });
 }
 
-const SECURITY = ['content-security-policy', 'x-content-type-options', 'referrer-policy', 'x-frame-options', 'permissions-policy'];
+const SECURITY = [
+  'content-security-policy',
+  'strict-transport-security',
+  'x-content-type-options',
+  'referrer-policy',
+  'x-frame-options',
+  'permissions-policy',
+];
 
 await check('headers', async () => {
   for (const path of ['/', '/no-such-page', '/tk1/model.json', '/tk1/model.bin.gz']) {

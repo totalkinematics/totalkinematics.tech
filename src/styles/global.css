@@ -127,19 +127,6 @@ button {
   font-feature-settings: 'zero';
 }
 
-.label {
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-}
-
-.label .idx {
-  color: var(--signal);
-  margin-right: 0.9em;
-}
-
 .tnum {
   font-variant-numeric: tabular-nums;
 }
@@ -174,11 +161,6 @@ button {
   text-wrap: pretty;
 }
 
-.lede strong {
-  color: var(--ink);
-  font-weight: 500;
-}
-
 .section {
   position: relative;
   padding-block: clamp(96px, 14vw, 200px);
@@ -186,40 +168,6 @@ button {
 
 .solid {
   background: var(--bg);
-}
-
-.rule {
-  height: 1px;
-  background: var(--line);
-  border: 0;
-  margin: 0;
-}
-
-.head {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 24px var(--gutter);
-  align-items: end;
-  margin-bottom: clamp(48px, 7vw, 96px);
-}
-
-.head .label {
-  grid-column: 1 / -1;
-}
-
-.head .h2 {
-  grid-column: 1 / span 8;
-}
-
-.head .lede {
-  grid-column: 9 / -1;
-}
-
-@media (max-width: 900px) {
-  .head .h2,
-  .head .lede {
-    grid-column: 1 / -1;
-  }
 }
 
 /* A screen where the stage shows through. Its text holds still in the middle of the viewport, beside the model,

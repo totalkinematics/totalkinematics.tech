@@ -18,7 +18,7 @@ export const designs: Design[] = [
     facts: [
       { k: 'Height', v: '1.12 m' },
       { k: 'Mass', v: '21.8 kg' },
-      { k: 'Actuators', v: '22' },
+      { k: 'Actuators', v: '22 + 4 servos' },
     ],
   },
   {

@@ -69,25 +69,6 @@ const revealer = new IntersectionObserver(
 );
 $$('[data-reveal]').forEach((el) => revealer.observe(el));
 
-for (const el of $$('[data-count]')) {
-  const target = el.dataset.count!;
-  const decimals = target.includes('.') ? target.split('.')[1].length : 0;
-  const state = { v: 0 };
-  el.textContent = (0).toFixed(decimals);
-  ScrollTrigger.create({
-    trigger: el,
-    start: 'top 90%',
-    once: true,
-    onEnter: () =>
-      gsap.to(state, {
-        v: Number(target),
-        duration: reduced ? 0 : 1.8,
-        ease: 'expo.out',
-        onUpdate: () => (el.textContent = state.v.toFixed(decimals)),
-      }),
-  });
-}
-
 // With motion reduced the mark stands drawn (Footer.astro).
 const marks = reduced ? [] : $$<SVGPathElement>('[data-close] .mark path');
 if (marks.length) {
