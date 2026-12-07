@@ -27,13 +27,16 @@ if (lenis) {
 
 for (const a of $$<HTMLAnchorElement>('a[href^="#"]')) {
   a.addEventListener('click', (e) => {
-    const target = $(a.getAttribute('href')!);
+    const href = a.getAttribute('href')!;
+    const target = $(href);
     if (!target) return;
     e.preventDefault();
+    if (window.location.hash !== href) history.pushState(null, '', href);
     if (lenis) lenis.scrollTo(target, { duration: 1.6 });
     else target.scrollIntoView();
-    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
-    target.focus({ preventScroll: true });
+    const focusTarget = $<HTMLElement>('h1, h2, h3', target) ?? target;
+    if (!focusTarget.hasAttribute('tabindex')) focusTarget.setAttribute('tabindex', '-1');
+    focusTarget.focus({ preventScroll: true });
   });
 }
 
@@ -173,13 +176,14 @@ function setupDeck() {
   if (!deck) return;
   const cards = $$('[data-card]', deck);
   const ticks = $$<HTMLButtonElement>('[data-tick]', deck);
+  const status = $('[data-deck-status]', deck);
   const DWELL = 4200;
   let index = 0;
   let timer = 0;
   let left = DWELL;
   let since = 0;
-  // The deck waits while it is off screen, and while the reader's pointer or focus is on it.
-  const waits = new Set<string>(['screen']);
+  // The deck waits while it is off screen, hidden in a background tab, or while the reader's pointer/focus is on it.
+  const waits = new Set<string>(document.hidden ? ['screen', 'hidden'] : ['screen']);
 
   const go = () => {
     window.clearTimeout(timer);
@@ -190,28 +194,49 @@ function setupDeck() {
   };
   const wait = (why: string, on: boolean) => {
     if (on === waits.has(why)) return;
-    if (!waits.size) left -= performance.now() - since;
+    if (!waits.size) left = Math.max(0, left - (performance.now() - since));
     on ? waits.add(why) : waits.delete(why);
     go();
   };
-  const show = (next: number) => {
+  const show = (next: number, announce = false) => {
     index = (next + cards.length) % cards.length;
     cards.forEach((c, i) => c.setAttribute('aria-hidden', String(i !== index)));
     ticks.forEach((t, i) => {
-      t.setAttribute('aria-current', String(i === index));
+      t.setAttribute('aria-selected', String(i === index));
+      t.setAttribute('tabindex', i === index ? '0' : '-1');
       t.classList.toggle('done', i < index);
     });
+    if (announce && status) {
+      const card = cards[index];
+      const id = card.querySelector('.id')?.textContent?.trim() ?? '';
+      const ins = card.querySelector('.ins')?.textContent?.trim() ?? '';
+      status.textContent = `${id}: ${ins}`;
+    }
     left = DWELL;
     go();
   };
 
-  ticks.forEach((t, i) => t.addEventListener('click', () => i !== index && show(i)));
+  ticks.forEach((t, i) => {
+    t.addEventListener('click', () => i !== index && show(i, true));
+    t.addEventListener('keydown', (e) => {
+      let target: number | null = null;
+      if (e.key === 'ArrowRight') target = (i + 1) % ticks.length;
+      else if (e.key === 'ArrowLeft') target = (i - 1 + ticks.length) % ticks.length;
+      else if (e.key === 'Home') target = 0;
+      else if (e.key === 'End') target = ticks.length - 1;
+      if (target === null) return;
+      e.preventDefault();
+      ticks[target].focus();
+      show(target, true);
+    });
+  });
   deck.style.setProperty('--dwell', `${DWELL}ms`);
   deck.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && wait('pointer', true));
   deck.addEventListener('pointerleave', () => wait('pointer', false));
   // A click leaves focus on its tick. Only focus the reader brought by keyboard holds the deck.
   deck.addEventListener('focusin', (e) => (e.target as Element).matches(':focus-visible') && wait('focus', true));
   deck.addEventListener('focusout', () => wait('focus', false));
+  document.addEventListener('visibilitychange', () => wait('hidden', document.hidden));
   ScrollTrigger.create({
     trigger: deck,
     start: 'top 80%',
