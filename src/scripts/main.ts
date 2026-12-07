@@ -118,8 +118,11 @@ const showRun = setupConsole();
 // Until the run plays, the console stands where the run opens: the robot at the table.
 showRun?.(Number($('[data-run]')?.dataset.from));
 
+let stopConsoleAlone: (() => void) | null = null;
+
 /** Without the stage, the console plays the run on its own clock. */
 function playConsoleAlone() {
+  if (stopConsoleAlone) return;
   const section = $('[data-run]');
   if (!section || !showRun) return;
   const duration = Number(section.dataset.run);
@@ -129,24 +132,40 @@ function playConsoleAlone() {
   let time = from;
   let last = 0;
   let playing = false;
+  let rafId = 0;
+  const stop = () => {
+    playing = false;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
   const step = (now: number) => {
+    rafId = 0;
     if (!playing) return;
-    time += ((now - last) / 1000) * rate;
+    const dt = Math.min(Math.max((now - last) / 1000, 0), 0.1);
+    time += dt * rate;
     last = now;
     if (time > duration + HOLD * rate) time = from;
     showRun(Math.min(time, duration));
-    requestAnimationFrame(step);
+    rafId = requestAnimationFrame(step);
   };
-  ScrollTrigger.create({
+  const trigger = ScrollTrigger.create({
     trigger: section,
     start: 'top 70%',
     end: 'bottom 30%',
     onToggle: (self) => {
+      stop();
       playing = self.isActive;
       last = performance.now();
-      if (playing) requestAnimationFrame(step);
+      if (playing) rafId = requestAnimationFrame(step);
     },
   });
+  stopConsoleAlone = () => {
+    stop();
+    trigger.kill();
+    stopConsoleAlone = null;
+  };
 }
 
 function setupDeck() {
@@ -222,7 +241,7 @@ async function setupStage() {
   }
   const pct = $('[data-loader-pct]');
   const fill = $('[data-loader-fill]');
-  let stage: Stage;
+  let stage: Stage | undefined;
   try {
     const { Stage } = await import('./stage');
     stage = new Stage(canvas);
@@ -231,6 +250,7 @@ async function setupStage() {
       if (fill) fill.style.transform = `scaleX(${share})`;
     });
   } catch (error) {
+    stage?.dispose();
     console.error(error);
     root.classList.add('no-webgl');
     playConsoleAlone();
@@ -249,6 +269,7 @@ async function setupStage() {
 
   // The recorded run plays while its screen holds the stage, and the console follows the stage's clock.
   if (showRun) stage.onRun = (time) => showRun(Math.min(time, stage.runDuration ?? time));
+  stage.onRunLoaded = () => stopConsoleAlone?.();
 
   // Each screen that shows the stage sets its shot. Two such screens side by side hand over at one line. Next to a
   // solid section, a screen holds the stage for as long as any of it shows, so the canvas never appears with another

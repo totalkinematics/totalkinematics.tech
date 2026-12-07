@@ -149,20 +149,30 @@ function lines(opacity: number) {
   return material;
 }
 
+class HttpError extends Error {
+  constructor(
+    url: string,
+    readonly status: number,
+  ) {
+    super(`${url}: ${status}`);
+  }
+}
+
 async function fetchJson<T>(url: string): Promise<T> {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  if (!response.ok) throw new HttpError(url, response.status);
   return response.json();
 }
 
-/** Run a download again when the network drops it, after 1, 2 and 4 s: a phone that loses its signal for a moment
- * must not leave a screen empty. fetch fails with a TypeError only when the network does. */
+/** Run a download again when the network drops it or an edge returns 5xx, after 1, 2 and 4 s: a phone that loses its
+ * signal for a moment must not leave a screen empty. */
 async function retried<T>(attempt: () => Promise<T>, tries = 4): Promise<T> {
   for (let i = 1; ; i++) {
     try {
       return await attempt();
     } catch (error) {
-      if (i >= tries || !(error instanceof TypeError)) throw error;
+      const transient = error instanceof TypeError || (error instanceof HttpError && error.status >= 500 && error.status < 600);
+      if (i >= tries || !transient) throw error;
       console.warn(error);
       await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** (i - 1)));
     }
@@ -186,7 +196,8 @@ function metres(grid: Uint16Array, low: number[], span: number[]): Float32Array 
 
 async function fetchBuffer(url: string, onProgress: (share: number) => void): Promise<ArrayBuffer> {
   const response = await fetch(url);
-  if (!response.ok || !response.body) throw new Error(`${url}: ${response.status}`);
+  if (!response.ok) throw new HttpError(url, response.status);
+  if (!response.body) throw new Error(`${url}: empty response body`);
   const total = Number(response.headers.get('content-length')) || 0;
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -221,6 +232,7 @@ const damp = (current: number, target: number, lambda: number, dt: number) =>
 class Model {
   readonly root = new THREE.Group();
   readonly links = new Map<string, Link>();
+  private geometries: THREE.BufferGeometry[] = [];
   private plotted: THREE.BufferGeometry[] = [];
   private plot = 1;
   private order: THREE.Object3D[] = [];
@@ -261,6 +273,7 @@ class Model {
       lines.setAttribute('position', points(m.lines));
       return { faces, lines };
     });
+    this.geometries = shared.flatMap((m) => [m.faces, m.lines]);
     this.plotted = shared.map((m) => m.lines);
     for (const link of manifest.links) {
       const node = new THREE.Group();
@@ -307,6 +320,11 @@ class Model {
     this.pose((this.time * this.clip.fps) % this.clip.frames);
     return this.time;
   }
+
+  dispose() {
+    for (const geometry of this.geometries) geometry.dispose();
+    this.geometries = [];
+  }
 }
 
 export class Stage {
@@ -317,6 +335,8 @@ export class Stage {
   private loading = new Map<string, Promise<void>>();
   private current: Model | null = null;
   private run: Run | null = null;
+  private runLoading: Promise<void> | null = null;
+  private runFrom: number | null = null;
   /** How far the reader has scrolled into the run's screen, 0 to 1. */
   private arrival = 0;
   /** From 0, the robot walking, to 1, the robot stopped with the table up in front of it. The run plays at 1. */
@@ -325,7 +345,13 @@ export class Stage {
   private swung = 0;
   /** Called every frame the run plays, with its time in seconds and whether it has just started over. */
   onRun: (time: number, restarted: boolean) => void = () => {};
+  /** Called once the recorded run finishes loading. */
+  onRunLoaded: () => void = () => {};
   private floor!: THREE.ShaderMaterial;
+  private floorGeometry!: THREE.PlaneGeometry;
+  private abort = new AbortController();
+  private rafId = 0;
+  private disposed = false;
   private last = 0;
   private started = false;
   private running = false;
@@ -346,43 +372,78 @@ export class Stage {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     this.renderer.setClearColor(BG, 1);
     this.renderer.localClippingEnabled = true;
+    const { signal } = this.abort;
     // three.js rebuilds what it draws when a lost context comes back, but not the clear colour.
-    canvas.addEventListener('webglcontextrestored', () => {
-      this.renderer.setClearColor(BG, 1);
-      this.invalidate();
-    });
+    canvas.addEventListener(
+      'webglcontextrestored',
+      () => {
+        this.renderer.setClearColor(BG, 1);
+        this.invalidate();
+      },
+      { signal },
+    );
     this.addFloor();
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('resize', () => this.resize(), { signal });
     // A window moved to a screen of another density gets no resize.
-    const watchRatio = () =>
-      window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => (this.resize(), watchRatio()), { once: true });
+    const watchRatio = () => {
+      if (this.disposed) return;
+      window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => (this.resize(), watchRatio()), { once: true, signal });
+    };
     watchRatio();
     // A drag ends where the window stops hearing the mouse: let go, cancelled, or the window left mid-drag.
     const release = () => {
       this.drag.active = false;
       document.documentElement.classList.remove('dragging');
     };
-    window.addEventListener('pointermove', (e) => {
-      // A finger scrolling the page is not pointing at anything.
-      if (e.pointerType !== 'mouse') return;
-      this.pointer.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
-      if (this.drag.active) {
-        if ((e.buttons & 1) === 0) release();
-        else this.drag.azimuth = this.drag.held + (e.clientX - this.drag.x) * 0.25;
-      }
-    });
-    for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, release);
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        // A finger scrolling the page is not pointing at anything.
+        if (e.pointerType !== 'mouse') return;
+        this.pointer.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+        if (this.drag.active) {
+          if ((e.buttons & 1) === 0) release();
+          else this.drag.azimuth = this.drag.held + (e.clientX - this.drag.x) * 0.25;
+        }
+      },
+      { signal },
+    );
+    for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, release, { signal });
   }
 
   enableDrag(surface: HTMLElement) {
-    surface.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'mouse' || e.button !== 0) return;
-      this.drag.active = true;
-      this.drag.x = e.clientX;
-      this.drag.held = this.drag.azimuth;
-      document.documentElement.classList.add('dragging');
-    });
+    surface.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        this.drag.active = true;
+        this.drag.x = e.clientX;
+        this.drag.held = this.drag.azimuth;
+        document.documentElement.classList.add('dragging');
+      },
+      { signal: this.abort.signal },
+    );
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.running = false;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    this.abort.abort();
+    document.documentElement.classList.remove('dragging');
+    this.floorGeometry.dispose();
+    this.floor.dispose();
+    for (const model of this.models.values()) model.dispose();
+    this.models.clear();
+    this.run?.dispose();
+    this.run = null;
+    this.renderer.dispose();
+    this.renderer.getContext().getExtension('WEBGL_lose_context')?.loseContext();
   }
 
   /** Fetch a model from /<name>/ once. It appears when a shot of it is set. */
@@ -401,15 +462,14 @@ export class Stage {
     let geometryShare = 0;
     let motionShare = 0;
     const report = () => onProgress(geometryShare * 0.93 + motionShare * 0.07);
-    // The file names are fixed, so the binaries need not wait for the manifests.
-    const [manifest, clip, geometry, motion] = await retried(() =>
-      Promise.all([
-        fetchJson<Manifest>(`${base}/model.json`),
-        fetchJson<Clip>(`${base}/motion.json`),
-        fetchBuffer(`${base}/model.bin.gz`, (s) => ((geometryShare = s), report())),
-        fetchBuffer(`${base}/motion.bin.gz`, (s) => ((motionShare = s), report())),
-      ]),
-    );
+    // The file names are fixed, so the binaries need not wait for the manifests; each file retries independently.
+    const [manifest, clip, geometry, motion] = await Promise.all([
+      retried(() => fetchJson<Manifest>(`${base}/model.json`)),
+      retried(() => fetchJson<Clip>(`${base}/motion.json`)),
+      retried(() => fetchBuffer(`${base}/model.bin.gz`, (s) => ((geometryShare = s), report()))),
+      retried(() => fetchBuffer(`${base}/motion.bin.gz`, (s) => ((motionShare = s), report()))),
+    ]);
+    if (this.disposed) return;
     const model = new Model(manifest, geometry, clip, motion);
     this.models.set(name, model);
     this.scene.add(model.root);
@@ -418,15 +478,31 @@ export class Stage {
   }
 
   /** Fetch the recorded run from /scene/ and tie it to the tk1, which must be loaded. */
-  async loadRun(from: number) {
-    const [data, buffer] = await retried(() =>
-      Promise.all([fetchJson<RunData>('/scene/scene.json'), fetchBuffer('/scene/scene.bin.gz', () => {})]),
-    );
+  loadRun(from: number): Promise<void> {
+    this.runFrom = from;
+    if (this.run) return Promise.resolve();
+    if (!this.runLoading) {
+      this.runLoading = this.fetchRun(from);
+      this.runLoading.catch(() => {
+        this.runLoading = null;
+      });
+    }
+    return this.runLoading;
+  }
+
+  private async fetchRun(from: number) {
+    const [data, buffer] = await Promise.all([
+      retried(() => fetchJson<RunData>('/scene/scene.json')),
+      retried(() => fetchBuffer('/scene/scene.bin.gz', () => {})),
+    ]);
+    if (this.disposed) return;
     const run = new Run(data, buffer, this.models.get('tk1')!.nodes(data.links), from);
     SHOTS.run.target = run.target;
     this.scene.add(run.root);
     this.run = run;
+    this.runLoading = null;
     this.sizePoints();
+    this.onRunLoaded();
     this.invalidate();
   }
 
@@ -489,7 +565,8 @@ export class Stage {
       },
       depthWrite: false,
     });
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), this.floor);
+    this.floorGeometry = new THREE.PlaneGeometry(24, 24);
+    const plane = new THREE.Mesh(this.floorGeometry, this.floor);
     plane.rotation.x = -Math.PI / 2;
     plane.renderOrder = -1;
     this.scene.add(plane);
@@ -503,6 +580,10 @@ export class Stage {
     this.shot = shot;
     this.swung = 0;
     this.invalidate();
+    if (shot.run && this.run === null && this.runFrom !== null) {
+      // Its download may have failed while the reader was elsewhere: try again now the reader is here.
+      this.loadRun(this.runFrom).catch(console.error);
+    }
     if (!cut) return;
     // Cut back to the run from another model, the table is up as the reader left it.
     this.at = this.stopped ? 1 : 0;
@@ -551,11 +632,12 @@ export class Stage {
   }
 
   private wake() {
-    if (!this.started || !this.visible || this.running) return;
+    if (this.disposed || !this.started || !this.visible || this.running) return;
     this.running = true;
     this.last = performance.now();
     const loop = (now: number) => {
-      if (!this.visible || (this.reducedMotion && this.frames <= 0)) {
+      this.rafId = 0;
+      if (this.disposed || !this.visible || (this.reducedMotion && this.frames <= 0)) {
         this.running = false;
         return;
       }
@@ -564,9 +646,9 @@ export class Stage {
       const dt = THREE.MathUtils.clamp((now - this.last) / 1000, 0, 0.1);
       this.last = now;
       this.tick(dt);
-      requestAnimationFrame(loop);
+      this.rafId = requestAnimationFrame(loop);
     };
-    requestAnimationFrame(loop);
+    this.rafId = requestAnimationFrame(loop);
   }
 
   private get narrow() {

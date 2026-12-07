@@ -273,6 +273,17 @@ export class Run {
     }
     for (const pin of this.pins) pin.node.visible = pin.t <= t;
   }
+
+  dispose() {
+    const geometries = new Set<THREE.BufferGeometry>([this.trail]);
+    const materials = new Set<THREE.Material>([this.outline, this.path]);
+    this.root.traverse((obj) => {
+      if ('geometry' in obj && obj.geometry instanceof THREE.BufferGeometry) geometries.add(obj.geometry);
+      if ('material' in obj && obj.material instanceof THREE.Material) materials.add(obj.material);
+    });
+    for (const g of geometries) g.dispose();
+    for (const m of materials) m.dispose();
+  }
 }
 
 /** A prop's solid in its own frame, Z up as the simulator has it. */
