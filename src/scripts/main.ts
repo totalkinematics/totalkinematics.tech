@@ -122,11 +122,22 @@ function setupConsole() {
   };
 }
 const showRun = setupConsole();
+const consoleLog = $('[data-console-log]');
 const runSection = $('[data-run]');
 let stopConsoleAlone: (() => void) | null = null;
 
 // Until the run plays, the console stands where the run opens — or finished under reduced motion, so it never snaps mid-scroll.
 const syncConsole = () => {
+  if (consoleLog) {
+    if (reduced) {
+      consoleLog.setAttribute('tabindex', '0');
+      consoleLog.setAttribute('data-lenis-prevent', '');
+    } else {
+      consoleLog.removeAttribute('tabindex');
+      consoleLog.removeAttribute('data-lenis-prevent');
+      consoleLog.scrollTop = 0;
+    }
+  }
   if (!runSection || !showRun) return;
   if (reduced) showRun(Number(runSection.dataset.run));
   else if (!stopConsoleAlone) showRun(Number(runSection.dataset.from));

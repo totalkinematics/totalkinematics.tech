@@ -2,10 +2,15 @@
 // The console replays one run recorded in simulation (scripts/export_scene.py). The stage plays the same run behind it.
 import scene from '../../public/scene/scene.json';
 
-type Row = { kind: 'user'; text: string } | { kind: 'call'; tool: string; args: string; result: string; t0: number; t1: number };
+type UserRow = { kind: 'user'; text: string };
+type CallRow = { kind: 'call'; tool: string; args: string; result: string; t0: number; t1: number };
+type Row = UserRow | CallRow;
 const rows = scene.rows as Row[];
+const task = rows.find((r): r is UserRow => r.kind === 'user')?.text ?? scene.instruction;
+const calls = rows.filter((r): r is CallRow => r.kind === 'call');
 // The robot is at the table when its last walk ends. The run's screen opens there, the walk already behind it.
-const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'walk_to' ? r.t1 : 0)));
+const atTable = Math.max(...calls.map((r) => (r.tool === 'walk_to' ? r.t1 : 0)));
+const finalClock = `t+${scene.duration.toFixed(1).padStart(4, '0')} s`;
 ---
 
 <section class="intel screen" id="intelligence" data-stage data-shot="run" data-run={scene.duration} data-from={atTable}>
@@ -17,32 +22,22 @@ const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'wa
         <header class="bar mono">
           <span class="lights"><i></i><i></i><i></i></span>
           <span>tk1 · mcp</span>
-          <span class="clock tnum" data-console-clock>t+00.0 s</span>
+          <span class="clock tnum" data-console-clock>{finalClock}</span>
         </header>
-        <ol class="log mono">
+        <p class="task" data-console-task>
+          <span class="who">task</span>
+          <span class="text">{task}</span>
+        </p>
+        <ol class="log mono" role="region" aria-label="Tool call log" tabindex="0" data-console-log>
           {
-            rows.map((line) => (
-              <li
-                class={`row ${line.kind}`}
-                data-t0={line.kind === 'call' ? line.t0 : 0}
-                data-t1={line.kind === 'call' ? line.t1 : 0}
-              >
-                {line.kind === 'user' && (
-                  <p class="user">
-                    <span class="who">task</span>
-                    <span class="text">{line.text}</span>
-                  </p>
-                )}
-                {line.kind === 'call' && (
-                  <>
-                    <p class="call">
-                      <span class="fn">{line.tool}</span>
-                      <span class="args">({line.args})</span>
-                      <span class="spin" aria-hidden="true" />
-                    </p>
-                    <p class="res">{line.result}</p>
-                  </>
-                )}
+            calls.map((line) => (
+              <li class="row call" data-t0={line.t0} data-t1={line.t1}>
+                <p class="call">
+                  <span class="fn">{line.tool}</span>
+                  <span class="args">({line.args})</span>
+                  <span class="spin" aria-hidden="true" />
+                </p>
+                <p class="res">{line.result}</p>
               </li>
             ))
           }
@@ -108,12 +103,25 @@ const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'wa
     opacity: 0.6;
   }
 
+  .task {
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+    padding: 12px 22px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-3);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.4;
+    color: var(--ink);
+  }
+
   /* The newest rows sit at the bottom, and older ones leave through the top. */
   .log {
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
-    height: clamp(180px, calc(100svh - 280px), 372px);
+    height: clamp(160px, calc(100svh - 330px), 324px);
     overflow: hidden;
     mask-image: linear-gradient(to bottom, transparent, #000 22%);
     padding: 0 22px 22px;
@@ -121,6 +129,11 @@ const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'wa
     letter-spacing: 0.01em;
     font-size: 12px;
     line-height: 1.55;
+  }
+
+  .log:focus-visible {
+    outline: 1px solid var(--signal);
+    outline-offset: -2px;
   }
 
   .row {
@@ -143,26 +156,13 @@ const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'wa
     }
   }
 
-  p.user {
-    display: flex;
-    gap: 14px;
-    padding: 12px 14px;
-    margin-bottom: 10px;
-    border: 1px solid var(--line);
-    background: var(--bg-3);
-    border-radius: 4px;
-    font-family: var(--sans);
-    font-size: 15px;
-    color: var(--ink);
-  }
-
   .who {
     font-family: var(--mono);
     font-size: 10px;
     color: var(--ink-3);
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    padding-top: 3px;
+    flex-shrink: 0;
   }
 
   p.call {
@@ -232,7 +232,7 @@ const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'wa
     }
 
     .log {
-      height: clamp(160px, calc(100svh - 260px), 372px);
+      height: clamp(140px, calc(100svh - 310px), 324px);
     }
   }
 
@@ -247,6 +247,11 @@ const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'wa
       font-size: 26px;
     }
 
+    .task {
+      padding: 10px 16px;
+      font-size: 14px;
+    }
+
     .log {
       height: 150px;
       padding: 0 16px 16px;
@@ -257,7 +262,29 @@ const atTable = Math.max(...rows.map((r) => (r.kind === 'call' && r.tool === 'wa
     }
   }
 
+  :global(.no-js) .log {
+    justify-content: flex-start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    mask-image: none;
+    padding-top: 12px;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-2) transparent;
+  }
+
   @media (prefers-reduced-motion: reduce) {
+    .log {
+      justify-content: flex-start;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      mask-image: none;
+      padding-top: 12px;
+      scrollbar-gutter: stable;
+      scrollbar-width: thin;
+      scrollbar-color: var(--line-2) transparent;
+    }
+
     :global(.js) .row.shown,
     .spin {
       animation: none;
