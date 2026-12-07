@@ -27,7 +27,6 @@ import math
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from dataclasses import replace
@@ -55,7 +54,7 @@ from skills.robot import MAX_WALK_DISTANCE  # noqa: E402
 from skills.vision import Intrinsics, camera_offset, pixel_to_base  # noqa: E402
 from spec.kinematics import link_transforms  # noqa: E402
 from spec.robot import DIMENSIONS, LEGS  # noqa: E402
-from tkmodel import Blob, pose7  # noqa: E402
+from tkmodel import Blob, continuous_quaternions, pose7, read_commit_sha  # noqa: E402
 
 FPS = 20
 TASK, SEED = "pick-named", 11
@@ -106,17 +105,21 @@ def base_pose(sim) -> np.ndarray:
 
 
 def start_on_the_floor(sim, props) -> None:
-    """Put right what SimRobot.reset does to a legged robot among loose props, before any physics runs.
+    """Ensure the robot rests on its soles and the first loose prop stays at its configured height before physics runs.
 
-    It lowers the robot onto its soles by writing qpos[2], taking the robot's root joint to come first in qpos. Loose
-    props come before it, so the first prop is lowered instead: the bottle starts 7 mm inside the table and the robot
-    9 mm above the floor. This gives the prop its height back and lowers the robot, as reset means to.
+    Older versions of SimRobot.reset wrote qpos[2] instead of joint('root').qposadr[0] + 2, lowering the first loose
+    prop into the table and leaving the robot floating. Once SimRobot.reset is fixed (CROSS-05), this verifies the
+    heights and returns without modifying qpos; on older checkouts it undoes the shift.
     """
     root = int(sim.model.joint("root").qposadr[0])
     first = next(prop for prop in props if not prop.fixed)
     assert root > 0 and int(sim.model.joint(first.name).qposadr[0]) == 0
     drop = min(float(sim.data.site(f"{side}_sole").xpos[2]) for side in ("left", "right")) - 0.002
-    assert abs(sim.data.qpos[2] + drop - first.pos[2]) < 1e-9, "reset no longer lowers the first prop"
+    if abs(drop) < 1e-6 and abs(sim.data.qpos[2] - first.pos[2]) < 1e-6:
+        return
+    assert abs(sim.data.qpos[2] + drop - first.pos[2]) < 1e-9, (
+        f"unexpected reset heights: sole drop={drop:.6f}, prop z={sim.data.qpos[2]:.6f} vs {first.pos[2]:.6f}"
+    )
     sim.data.qpos[2] += drop
     sim.data.qpos[root + 2] -= drop
     mujoco.mj_forward(sim.model, sim.data)
@@ -192,13 +195,7 @@ class Recorder:
         return self.steps * self.sim.model.opt.timestep
 
 
-def continuous(motion: np.ndarray) -> np.ndarray:
-    """Flip quaternions so none jumps to its negative between frames. q and -q are the same rotation."""
-    motion = motion.copy()
-    for frame in range(1, len(motion)):
-        flip = np.sum(motion[frame, ..., 3:] * motion[frame - 1, ..., 3:], axis=-1) < 0.0
-        motion[frame, ..., 3:][flip] *= -1.0
-    return motion
+continuous = continuous_quaternions
 
 
 def back_project(depth: np.ndarray, intrinsics: Intrinsics, servos: dict[str, float]):
@@ -438,7 +435,7 @@ def export(out: Path, sha: str, links: list[str]) -> None:
     assert worst_locate < 0.03, f"a located point is {worst_locate * 100:.1f} cm from its look's cloud"
 
     scene = {
-        "source": {"repository": "robot", "commit": sha},
+        "source": {"repository": "tk1", "commit": sha},
         "instruction": run.setup.instruction,
         "duration": round(duration, 3),
         "pause": PAUSE,
@@ -485,12 +482,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    snapshot = Path.cwd() / "SNAPSHOT_SHA"
-    sha = (
-        snapshot.read_text().strip()
-        if snapshot.exists()
-        else subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    )
+    sha = read_commit_sha(Path.cwd())
     links = sorted({item.link for item in assembly.placed_items()})
     model = args.out.parent / "tk1" / "model.json"
     if model.exists():

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import argparse
 import math
-import subprocess
 import sys
 from pathlib import Path
 
@@ -31,7 +30,7 @@ from lowlevel.safety import Mode  # noqa: E402
 from sim.world import SimRobot  # noqa: E402
 from spec.kinematics import link_transforms  # noqa: E402
 from spec.robot import CONTROL_RATE_HZ  # noqa: E402
-from tkmodel import MM, Model, heading, pose7, tessellate, turn, write_motion  # noqa: E402
+from tkmodel import MM, Model, heading, pose7, read_commit_sha, tessellate, turn, write_motion  # noqa: E402
 
 FPS = 50
 WALK_SPEED = 0.25
@@ -52,7 +51,7 @@ for side in ("left", "right"):
 
 def export_geometry(out: Path, sha: str) -> list[str]:
     """One mesh per link for the parts we make, and one shared mesh per actuator model, placed by matrix."""
-    model = Model("robot", sha)
+    model = Model("tk1", sha)
     by_model: dict[str, int] = {}
     outline: dict[str, np.ndarray] = {}
     mirror = np.diag([1.0, -1.0, 1.0, 1.0])
@@ -101,9 +100,10 @@ def quat_wxyz_to_matrix(q: np.ndarray) -> np.ndarray:
 
 def link_world_poses(sim: SimRobot, links: list[str]) -> dict[str, np.ndarray]:
     """World pose of every CAD link: the MuJoCo base pose composed with the spec's forward kinematics."""
+    root = int(sim.model.joint("root").qposadr[0])
     base = np.eye(4)
-    base[:3, :3] = quat_wxyz_to_matrix(sim.data.qpos[3:7])
-    base[:3, 3] = sim.data.qpos[0:3]
+    base[:3, :3] = quat_wxyz_to_matrix(sim.data.qpos[root + 3 : root + 7])
+    base[:3, 3] = sim.data.qpos[root : root + 3]
     angles = {name: sim.joint_angle(name) for name in sim.actuators}
     angles |= sim.servo_angles()
     local = link_transforms(angles)
@@ -193,7 +193,7 @@ def export_motion(out: Path, links: list[str], sha: str) -> None:
     clip = record(links)
     write_motion(
         out,
-        {"repository": "robot", "commit": sha, "policy": "assets/policies/walk.onnx"},
+        {"repository": "tk1", "commit": sha, "policy": "assets/policies/walk.onnx"},
         "Trained policy at 50 Hz over the 250 Hz control loop, safety supervisor and simulated CAN actuators, in MuJoCo. "
         "The robot is held in place facing +X.",
         links,
@@ -210,12 +210,7 @@ def main() -> int:
     parser.add_argument("--motion-only", action="store_true")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    snapshot = Path.cwd() / "SNAPSHOT_SHA"
-    sha = (
-        snapshot.read_text().strip()
-        if snapshot.exists()
-        else subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    )
+    sha = read_commit_sha(Path.cwd())
     if args.motion_only:
         links = sorted({item.link for item in assembly.placed_items()})
     else:

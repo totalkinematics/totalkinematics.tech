@@ -26,6 +26,8 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import re
+import subprocess
 from functools import cached_property
 from pathlib import Path
 
@@ -34,6 +36,29 @@ import numpy as np
 MM = 1000.0
 GRID = 65535
 GZIP_MAGIC = b"\x1f\x8b"
+FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+
+
+def read_commit_sha(cwd: Path) -> str:
+    """Read a full 40-character commit SHA from SNAPSHOT_SHA or git HEAD in `cwd`."""
+    snapshot = cwd / "SNAPSHOT_SHA"
+    sha = (
+        snapshot.read_text().strip()
+        if snapshot.exists()
+        else subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=cwd, text=True).strip()
+    )
+    if not FULL_SHA.fullmatch(sha):
+        raise ValueError(f"expected a 40-character lowercase hex commit SHA, got {sha!r}")
+    return sha
+
+
+def continuous_quaternions(motion: np.ndarray) -> np.ndarray:
+    """Flip antipodal quaternions so none jumps to its negative between consecutive frames. q and -q are one rotation."""
+    out = np.array(motion, copy=True)
+    for frame in range(1, len(out)):
+        flip = np.sum(out[frame, ..., 3:] * out[frame - 1, ..., 3:], axis=-1) < 0.0
+        out[frame, ..., 3:][flip] *= -1.0
+    return out
 
 
 class Blob:

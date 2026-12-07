@@ -1,9 +1,46 @@
-// Episode traces for the KineBench figure from `tkbench run` output:
-// node scripts/kinebench.mjs <oracle episodes.jsonl> <null episodes.jsonl>
-import { readFileSync, writeFileSync } from 'node:fs';
+// Episode traces for the KineBench figure from `python -m kinebench run` output:
+// node scripts/kinebench.mjs <oracle episodes.jsonl> <null episodes.jsonl> [--repo <robot> | --commit <40-hex-sha>] [--out <path>]
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const [oracle, none] = process.argv.slice(2);
-if (!oracle || !none) throw new Error('usage: node scripts/kinebench.mjs <oracle.jsonl> <null.jsonl>');
+const FULL_SHA = /^[0-9a-f]{40}$/;
+
+function resolveCommit({ commit, repo }) {
+  if (commit && repo) throw new Error('pass either --commit or --repo, not both');
+  let sha = commit;
+  if (repo) {
+    const snapshot = join(repo, 'SNAPSHOT_SHA');
+    sha = existsSync(snapshot)
+      ? readFileSync(snapshot, 'utf8').trim()
+      : execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  }
+  if (sha !== undefined && !FULL_SHA.test(sha)) {
+    throw new Error(`expected a 40-character lowercase hex commit SHA, got ${JSON.stringify(sha)}`);
+  }
+  return sha;
+}
+
+function parseArgs(argv) {
+  const positional = [];
+  let commit;
+  let repo;
+  let out = fileURLToPath(new URL('../src/data/kinebench.json', import.meta.url));
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--commit') commit = argv[++i];
+    else if (arg === '--repo') repo = argv[++i];
+    else if (arg === '--out') out = argv[++i];
+    else if (arg.startsWith('--')) throw new Error(`unknown option: ${arg}`);
+    else positional.push(arg);
+  }
+  const [oracle, none] = positional;
+  if (!oracle || !none) {
+    throw new Error('usage: node scripts/kinebench.mjs <oracle.jsonl> <null.jsonl> [--repo <robot> | --commit <40-hex-sha>] [--out <path>]');
+  }
+  return { oracle, none, commit: resolveCommit({ commit, repo }), out };
+}
 
 const read = (path) =>
   readFileSync(path, 'utf8')
@@ -20,6 +57,8 @@ const read = (path) =>
       calls: e.calls.map((c) => ({ tool: c.tool, t: c.t, reply: c.reply })),
     }));
 
-const out = { oracle: read(oracle), null: read(none) };
-writeFileSync(new URL('../src/data/kinebench.json', import.meta.url), JSON.stringify(out, null, 1));
-console.log(Object.entries(out).map(([k, v]) => `${k}: ${v.filter((e) => e.success).length}/${v.length} pass`).join(', '));
+const { oracle, none, commit, out: outPath } = parseArgs(process.argv.slice(2));
+const episodes = { oracle: read(oracle), null: read(none) };
+const data = commit ? { source: { repository: 'tk1', commit }, ...episodes } : episodes;
+writeFileSync(outPath, `${JSON.stringify(data, null, 1)}\n`);
+console.log(Object.entries(episodes).map(([k, v]) => `${k}: ${v.filter((e) => e.success).length}/${v.length} pass`).join(', '));

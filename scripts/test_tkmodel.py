@@ -68,3 +68,50 @@ def test_mesh_index_switches_to_uint32_before_webgl2_primitive_restart(tmp_path)
     decoded = written.triangles(0)
     assert decoded.dtype == np.uint32
     assert np.array_equal(decoded, tris_wide)
+
+
+def test_read_commit_sha_requires_full_40_hex_sha(tmp_path):
+    from tkmodel import read_commit_sha
+
+    full = "167fc7ea797dfa9ff0da4bd24c9c9eb73943a87b"
+    (tmp_path / "SNAPSHOT_SHA").write_text(f"{full}\n")
+    assert read_commit_sha(tmp_path) == full
+
+    (tmp_path / "SNAPSHOT_SHA").write_text("167fc7e\n")
+    with pytest.raises(ValueError, match="40"):
+        read_commit_sha(tmp_path)
+
+    (tmp_path / "SNAPSHOT_SHA").write_text("not-a-sha\n")
+    with pytest.raises(ValueError, match="40"):
+        read_commit_sha(tmp_path)
+
+
+def test_continuous_quaternions_removes_antipodal_sign_flips():
+    from tkmodel import continuous_quaternions
+
+    motion = np.array(
+        [
+            [[0, 0, 0, 0.0, 0.0, 0.0, 1.0]],
+            [[0, 0, 0, 0.0, 0.0, 0.0, -1.0]],
+            [[0, 0, 0, 0.0, 0.0, 0.1, -0.995]],
+        ],
+        dtype=np.float64,
+    )
+    fixed = continuous_quaternions(motion)
+    dots = np.sum(fixed[1:, :, 3:] * fixed[:-1, :, 3:], axis=-1)
+    assert float(dots.min()) > 0.0
+    assert fixed[1, 0, 6] > 0.0 and fixed[2, 0, 6] > 0.0
+
+
+def test_brand_tk1_svg_is_lowercase_and_matches_sibling_robot_repo():
+    repo_root = Path(__file__).resolve().parent.parent
+    tk1_svg = (repo_root / "public" / "brand" / "tk1.svg").read_text()
+    # Lowercase tk1 wordmark has viewBox width 344.5 (old uppercase TK1 was 432.8).
+    assert 'viewBox="0 0 344.5 185.5"' in tk1_svg
+
+    sibling_brand = repo_root.parent / "robot" / "assets" / "brand"
+    if sibling_brand.is_dir():
+        for svg in (repo_root / "public" / "brand").glob("*.svg"):
+            upstream = sibling_brand / svg.name
+            if upstream.exists():
+                assert svg.read_bytes() == upstream.read_bytes(), f"{svg.name} drifted from robot/assets/brand/"

@@ -25,7 +25,7 @@ Each model is a folder under `public/` in one format, written by `scripts/tkmode
 | `public/glove1/` | `cd <glove1> && uv run python <site>/scripts/export_glove1.py --out <site>/public/glove1` |
 | `public/dog1/` | `cd <dog1> && uv run python <site>/scripts/export_dog1.py --out <site>/public/dog1` |
 | `public/scene/` (one recorded run: console rows, link motion, depth points) | `cd <robot> && uv run --frozen python <site>/scripts/export_scene.py --out <site>/public/scene` |
-| `src/data/kinebench.json` | `cd <robot> && python -m kinebench run --agent oracle --seeds 1 --out <a>`, the same with `--agent null --out <b>`, then `node scripts/kinebench.mjs <a>/episodes.jsonl <b>/episodes.jsonl` |
+| `src/data/kinebench.json` | `cd <robot> && python -m kinebench run --agent oracle --seeds 1 --out <a>`, the same with `--agent null --out <b>`, then `node scripts/kinebench.mjs <a>/episodes.jsonl <b>/episodes.jsonl --repo <robot>` |
 
 For the robot, use a clean checkout, such as `git archive HEAD`, with `cad/vendor` and `cad/.cache` copied in and the commit in a `SNAPSHOT_SHA` file. Its exporter checks that the CAD link frames match MuJoCo's bodies to within 1 mm and that the walking loop closes. Each actuator model is exported once and placed by matrix.
 
