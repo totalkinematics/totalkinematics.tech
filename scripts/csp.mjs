@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const TOKEN = '{inline-scripts}';
+const CLOUDFLARE_MAX_HEADER_LINE = 2000;
 
 // Executable inline script types governed by CSP script-src (HTML living standard).
 const EXECUTABLE_SCRIPT_TYPES = new Set([
@@ -32,6 +33,35 @@ const EXECUTABLE_SCRIPT_TYPES = new Set([
   'text/javascript1.5',
 ]);
 
+const URL_ATTRS = new Set(['href', 'xlink:href', 'action', 'formaction', 'src', 'data']);
+
+const NAMED_ENTITIES = new Map([
+  ['colon', ':'],
+  ['tab', '\t'],
+  ['newline', '\n'],
+  ['amp', '&'],
+  ['lt', '<'],
+  ['gt', '>'],
+  ['quot', '"'],
+  ['apos', "'"],
+]);
+
+/** Decode numeric and relevant named HTML character references for URL scheme inspection. */
+function decodeHtmlEntities(value) {
+  return value.replace(/&(?:#x([0-9a-f]+)|#([0-9]+)|([a-z]+));?/gi, (match, hex, dec, named) => {
+    if (hex) {
+      const cp = parseInt(hex, 16);
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match;
+    }
+    if (dec) {
+      const cp = parseInt(dec, 10);
+      return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : match;
+    }
+    const resolved = NAMED_ENTITIES.get(named.toLowerCase());
+    return resolved ?? match;
+  });
+}
+
 /** Parse HTML start-tag attributes cleanly, keeping quoted attribute values out of attribute-name matching. */
 function parseAttributes(raw) {
   const attrs = new Map();
@@ -43,37 +73,106 @@ function parseAttributes(raw) {
   return attrs;
 }
 
+/** Find the closing `>` of an HTML start tag starting at `start` (after `<tagName`), honoring single/double quotes. */
+function findTagEnd(html, start) {
+  let quote = '';
+  for (let i = start; i < html.length; i++) {
+    const ch = html[i];
+    if (quote) {
+      if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '>') {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/** Find the end index (exclusive) of an HTML5 comment starting at `<!--`, handling `<!-->`, `<!--->`, `-->`, and `--!>`. */
+function findCommentEnd(html, start) {
+  if (html.startsWith('<!-->', start)) return start + 5;
+  if (html.startsWith('<!--->', start)) return start + 6;
+  let i = start + 4;
+  while (i < html.length) {
+    const dash = html.indexOf('--', i);
+    if (dash === -1) return html.length;
+    if (html[dash + 2] === '>') return dash + 3;
+    if (html[dash + 2] === '!' && html[dash + 3] === '>') return dash + 4;
+    i = dash + 1;
+  }
+  return html.length;
+}
+
 /** The 'sha256-…' source for each distinct inline script in these pages. Throws on what the policy blocks and no
- * hash can allow: an event handler attribute or a javascript: link. */
+ * hash can allow: an event handler attribute, a srcdoc attribute, or a javascript: URL. */
 export function inlineScriptSources(pages) {
   const sources = new Set();
-  // Single-pass scan for HTML comments and <script>/<style> raw-text elements so commented-out scripts are not hashed,
-  // raw-text bodies do not trigger tag false positives, and '<!--' inside a script string cannot mask following markup.
-  const blocks = /<!--[\s\S]*?-->|<(script|style)\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/\1\s*>/gi;
   for (const { name, html } of pages) {
-    const markup = html.replace(blocks, (_full, tag, attributes, body) => {
-      if (!tag) return '';
-      if (tag.toLowerCase() === 'script') {
-        const attrs = parseAttributes(attributes);
-        if (!attrs.has('src')) {
-          const type = (attrs.get('type') ?? '').trim().toLowerCase().split(';')[0].trim();
-          if (EXECUTABLE_SCRIPT_TYPES.has(type)) {
-            sources.add(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`);
+    let i = 0;
+    while (i < html.length) {
+      const lt = html.indexOf('<', i);
+      if (lt === -1) break;
+      if (html.startsWith('<!--', lt)) {
+        i = findCommentEnd(html, lt);
+        continue;
+      }
+      if (html.startsWith('<![CDATA[', lt)) {
+        const end = html.indexOf(']]>', lt + 9);
+        i = end === -1 ? html.length : end + 3;
+        continue;
+      }
+      if (html[lt + 1] === '!' || html[lt + 1] === '?' || html[lt + 1] === '/') {
+        const gt = html.indexOf('>', lt + 2);
+        i = gt === -1 ? html.length : gt + 1;
+        continue;
+      }
+      const tagMatch = /^[a-zA-Z][a-zA-Z0-9:-]*/.exec(html.slice(lt + 1));
+      if (!tagMatch) {
+        i = lt + 1;
+        continue;
+      }
+      const tagName = tagMatch[0];
+      const tagLower = tagName.toLowerCase();
+      const attrStart = lt + 1 + tagName.length;
+      const gt = findTagEnd(html, attrStart);
+      if (gt === -1) break;
+      const fullTag = html.slice(lt, gt + 1);
+      const rawAttrs = html.slice(attrStart, gt);
+      const selfClosing = rawAttrs.trimEnd().endsWith('/');
+      const attrs = parseAttributes(rawAttrs);
+
+      for (const [attrName, attrValue] of attrs) {
+        if (/^on[a-z]+$/.test(attrName)) {
+          throw new Error(`${name}: the policy blocks the event handler in ${fullTag.slice(0, 80)}`);
+        }
+        if (attrName === 'srcdoc') {
+          throw new Error(`${name}: the policy blocks srcdoc attributes`);
+        }
+        if (URL_ATTRS.has(attrName)) {
+          const decoded = decodeHtmlEntities(attrValue).replace(/[\x00-\x20]+/g, '');
+          if (/^javascript:/i.test(decoded)) {
+            throw new Error(`${name}: the policy blocks javascript: links`);
           }
         }
       }
-      // Keep the opening tag so event-handler attributes on <script>/<style> are still rejected below.
-      return `<${tag}${attributes}></${tag}>`;
-    });
-    for (const [tag, , attributes] of markup.matchAll(/<([a-z][a-z0-9:-]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
-      const attrs = parseAttributes(attributes);
-      for (const [attrName, attrValue] of attrs) {
-        if (/^on[a-z]+$/.test(attrName)) {
-          throw new Error(`${name}: the policy blocks the event handler in ${tag.slice(0, 80)}`);
+
+      i = gt + 1;
+      if ((tagLower === 'script' || tagLower === 'style') && !selfClosing) {
+        const closeRe = new RegExp(`</${tagLower}(?:[\\s/][^>]*)?>`, 'gi');
+        closeRe.lastIndex = i;
+        const closeMatch = closeRe.exec(html);
+        const bodyEnd = closeMatch ? closeMatch.index : html.length;
+        const body = html.slice(i, bodyEnd);
+        if (tagLower === 'script' && !attrs.has('src') && !attrs.has('href') && !attrs.has('xlink:href')) {
+          const type = (attrs.get('type') ?? '').trim().toLowerCase();
+          if (EXECUTABLE_SCRIPT_TYPES.has(type)) {
+            // HTML5 §13.2.3.5 preprocesses CRLF and lone CR to LF before script parsing and CSP hash verification.
+            const normalized = body.replace(/\r\n?/g, '\n');
+            sources.add(`'sha256-${createHash('sha256').update(normalized, 'utf8').digest('base64')}'`);
+          }
         }
-        if (attrName === 'href' && /^\s*javascript:/i.test(attrValue)) {
-          throw new Error(`${name}: the policy blocks javascript: links`);
-        }
+        i = closeMatch ? closeMatch.index + closeMatch[0].length : html.length;
       }
     }
   }
@@ -82,7 +181,10 @@ export function inlineScriptSources(pages) {
 
 async function htmlFiles(dir) {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
-  return entries.filter((e) => e.isFile() && e.name.endsWith('.html')).map((e) => join(e.parentPath, e.name));
+  return entries
+    .filter((e) => e.isFile() && e.name.endsWith('.html'))
+    .map((e) => join(e.parentPath, e.name))
+    .sort();
 }
 
 /** Put the hashes for the pages under `dir` into `dir`/_headers. */
@@ -91,9 +193,27 @@ export async function writeInlineScriptHashes(dir) {
   const headers = await readFile(headersPath, 'utf8');
   const uses = headers.split(TOKEN).length - 1;
   if (uses !== 1) throw new Error(`_headers says ${TOKEN} ${uses} times, not once`);
-  const pages = await Promise.all((await htmlFiles(dir)).map(async (path) => ({ name: path.slice(dir.length), html: await readFile(path, 'utf8') })));
+  const pages = await Promise.all(
+    (await htmlFiles(dir)).map(async (path) => ({ name: path.slice(dir.length), html: await readFile(path, 'utf8') })),
+  );
   const sources = inlineScriptSources(pages);
-  await writeFile(headersPath, headers.replace(TOKEN, sources.join(' ')).replace(/ +;/g, ';'));
+  const outLines = headers.split(/\r?\n/).map((line) => {
+    if (!line.includes(TOKEN)) return line;
+    const indent = line.match(/^\s*/)[0];
+    const body = line
+      .slice(indent.length)
+      .replace(TOKEN, () => sources.join(' '))
+      .replace(/ {2,}/g, ' ')
+      .replace(/ +;/g, ';')
+      .trimEnd();
+    return `${indent}${body}`;
+  });
+  for (const [idx, line] of outLines.entries()) {
+    if (line.length >= CLOUDFLARE_MAX_HEADER_LINE) {
+      throw new Error(`_headers line ${idx + 1} is ${line.length} chars (Cloudflare limit < ${CLOUDFLARE_MAX_HEADER_LINE})`);
+    }
+  }
+  await writeFile(headersPath, outLines.join('\n'));
   return sources;
 }
 

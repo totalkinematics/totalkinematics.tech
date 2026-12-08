@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   site:
     runs-on: ubuntu-latest
@@ -31,9 +38,14 @@ jobs:
         run: |
           set -euo pipefail
           LOG_FILE="$(mktemp)"
-          WRANGLER_SEND_METRICS=false npx wrangler dev --local --ip 127.0.0.1 --port 8788 >"$LOG_FILE" 2>&1 &
+          WRANGLER_SEND_METRICS=false npx wrangler dev --ip 127.0.0.1 --port 8788 >"$LOG_FILE" 2>&1 &
           SERVER_PID=$!
           cleanup() {
+            local exit_code=$?
+            if [ "$exit_code" -ne 0 ] && [ -f "$LOG_FILE" ]; then
+              echo "=== wrangler dev log ===" >&2
+              cat "$LOG_FILE" >&2
+            fi
             pkill -P "$SERVER_PID" 2>/dev/null || true
             kill "$SERVER_PID" 2>/dev/null || true
             wait "$SERVER_PID" 2>/dev/null || true
@@ -43,7 +55,6 @@ jobs:
           ready=0
           for _ in $(seq 1 120); do
             if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-              cat "$LOG_FILE" >&2
               echo "wrangler dev exited unexpectedly" >&2
               exit 1
             fi
@@ -54,7 +65,6 @@ jobs:
             sleep 0.5
           done
           if [ "$ready" -ne 1 ]; then
-            cat "$LOG_FILE" >&2
             echo "wrangler dev did not become ready on http://127.0.0.1:8788/" >&2
             exit 1
           fi

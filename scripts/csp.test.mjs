@@ -90,3 +90,69 @@ test('a _headers without the place for the hashes fails the build', async () => 
   await writeFile(join(dir, '_headers'), "/*\n  Content-Security-Policy: script-src 'self'\n");
   await assert.rejects(writeInlineScriptHashes(dir), /0 times/);
 });
+
+test('CRLF and lone CR inside inline scripts produce the exact same LF-normalized CSP hash', () => {
+  const lf = inlineScriptSources([{ name: 'lf', html: `<script>\n  const a = 1;\n</script>` }]);
+  const crlf = inlineScriptSources([{ name: 'crlf', html: `<script>\r\n  const a = 1;\r\n</script>` }]);
+  const cr = inlineScriptSources([{ name: 'cr', html: `<script>\r  const a = 1;\r</script>` }]);
+  assert.deepEqual(crlf, lf);
+  assert.deepEqual(cr, lf);
+});
+
+test('hardened HTML scanner blocks entity/whitespace/non-href javascript: URIs, srcdoc, and parser bypasses', () => {
+  // Entity-encoded and ASCII-control-obfuscated javascript: URIs.
+  assert.throws(() => inlineScriptSources([{ name: 'a', html: '<a href="&#106;avascript:alert(1)">x</a>' }]), /javascript:/);
+  assert.throws(() => inlineScriptSources([{ name: 'a', html: '<a href="&#x6a;avascript:alert(1)">x</a>' }]), /javascript:/);
+  assert.throws(() => inlineScriptSources([{ name: 'a', html: '<a href="javascript&#58;alert(1)">x</a>' }]), /javascript:/);
+  assert.throws(() => inlineScriptSources([{ name: 'a', html: '<a href="java\tscript:alert(1)">x</a>' }]), /javascript:/);
+  assert.throws(() => inlineScriptSources([{ name: 'a', html: '<a href="java\nscript:alert(1)">x</a>' }]), /javascript:/);
+  // Non-href URL attributes and srcdoc.
+  assert.throws(() => inlineScriptSources([{ name: 'a', html: '<svg><a xlink:href="javascript:alert(1)"></a></svg>' }]), /javascript:/);
+  assert.throws(() => inlineScriptSources([{ name: 'a', html: '<form action="javascript:alert(1)"></form>' }]), /javascript:/);
+  assert.throws(() => inlineScriptSources([{ name: 'a', html: '<button formaction="javascript:alert(1)"></button>' }]), /javascript:/);
+  assert.throws(() => inlineScriptSources([{ name: 'a', html: '<iframe srcdoc="<script>alert(1)</script>"></iframe>' }]), /srcdoc/);
+  // HTML5 --!> comment close must not swallow following event handlers.
+  assert.throws(
+    () => inlineScriptSources([{ name: 'a', html: '<!-- a --!><button onclick="evil()">x</button><!-- b -->' }]),
+    /event handler/,
+  );
+  // Attribute-embedded <script> must NOT be hashed into script-src.
+  assert.deepEqual(inlineScriptSources([{ name: 'a', html: '<div title="<script>alert(1)</script>"></div>' }]), []);
+  // Attribute-embedded <!-- must NOT hide following real script or onclick handler.
+  assert.throws(
+    () => inlineScriptSources([{ name: 'a', html: '<div title="<!--"></div><script>real()</script><button onclick="evil()"></button><!-- end -->' }]),
+    /event handler/,
+  );
+  assert.deepEqual(
+    inlineScriptSources([{ name: 'a', html: '<div title="<!--"></div><script>real()</script><!-- end -->' }]),
+    [hash('real()')],
+  );
+  // HTML5 end tags with trailing garbage/attributes are still hashed.
+  assert.deepEqual(inlineScriptSources([{ name: 'a', html: '<script>x()</script foo>' }]), [hash('x()')]);
+  // MIME type with parameters is not executable under HTML5 essence matching, and SVG external script href is skipped.
+  assert.deepEqual(inlineScriptSources([{ name: 'a', html: '<script type="text/javascript; charset=utf-8">x()</script>' }]), []);
+  assert.deepEqual(inlineScriptSources([{ name: 'a', html: '<svg><script href="/a.js"></script></svg>' }]), []);
+});
+
+test('writeInlineScriptHashes avoids double-space on empty sources and enforces Cloudflare <2000 char line limit', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'csp-empty-'));
+  await writeFile(join(dir, 'index.html'), '<p>no inline scripts</p>');
+  await writeFile(
+    join(dir, '_headers'),
+    `/*\n  Content-Security-Policy: script-src 'self' ${TOKEN} https://static.cloudflareinsights.com; object-src 'none'\n`,
+  );
+  await writeInlineScriptHashes(dir);
+  const written = await readFile(join(dir, '_headers'), 'utf8');
+  assert.ok(written.includes("script-src 'self' https://static.cloudflareinsights.com;"), written);
+  assert.ok(!written.includes("  https://"), written);
+
+  // Exceeding Cloudflare's 2000-character _headers line limit must fail the build.
+  const dirLong = await mkdtemp(join(tmpdir(), 'csp-long-'));
+  const manyScripts = Array.from({ length: 40 }, (_, i) => `<script>window.__s=${i};</script>`).join('');
+  await writeFile(join(dirLong, 'index.html'), manyScripts);
+  await writeFile(
+    join(dirLong, '_headers'),
+    `/*\n  Content-Security-Policy: script-src 'self' ${TOKEN} https://static.cloudflareinsights.com; object-src 'none'\n`,
+  );
+  await assert.rejects(writeInlineScriptHashes(dirLong), /2000/);
+});

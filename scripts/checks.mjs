@@ -1,24 +1,36 @@
 // Checks of the page's behaviour that screenshots do not show, against a running server:
 //   node scripts/checks.mjs [url]   (CHROMIUM as for shots.mjs; ONLY=name,name runs some)
-// Each prints PASS or FAIL; the exit code is 1 if any failed. Serve the build with `npx wrangler dev --local`, which
+// Each prints PASS or FAIL; the exit code is 1 if any failed. Serve the build with `npx wrangler dev`, which
 // applies dist/_headers as Cloudflare does; `astro preview` sends no headers, so the header checks fail there.
 import { chromium } from 'playwright';
+import { readFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import sharp from 'sharp';
+
+const expectedTaskCount = JSON.parse(readFileSync(new URL('../src/data/kinebench.json', import.meta.url), 'utf8')).oracle.length;
 
 const url = process.argv[2] ?? process.env.URL ?? 'http://localhost:8787/';
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
-const only = process.env.ONLY?.split(',');
+const only =
+  process.env.ONLY !== undefined
+    ? process.env.ONLY.split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : null;
+const registeredChecks = new Set();
+const ranChecks = new Set();
 let failed = 0;
 
 let checkPages = [];
 
 async function check(name, body, { ignoreProblems = null } = {}) {
+  registeredChecks.add(name);
   if (only && !only.includes(name)) return;
+  ranChecks.add(name);
   checkPages = [];
   try {
     let problem = await body();
@@ -30,7 +42,8 @@ async function check(name, body, { ignoreProblems = null } = {}) {
     console.log(`${problem ? 'FAIL' : 'PASS'} ${name}${problem ? `: ${problem}` : ''}`);
   } catch (error) {
     failed++;
-    console.log(`FAIL ${name}: ${error.message.split('\n')[0]}`);
+    const msg = error instanceof Error ? error.message : String(error);
+    console.log(`FAIL ${name}: ${msg.split('\n')[0]}`);
   } finally {
     for (const page of checkPages) {
       if (!page.isClosed()) await page.close().catch(() => {});
@@ -47,12 +60,16 @@ async function open({ allow404 = false, ...options } = {}) {
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
     const text = m.text();
+    const loc = m.location()?.url;
     // Only ignore the intentional /no-such-page document 404 when the caller opts in.
     if (allow404 && /status of 404/.test(text)) {
-      const loc = m.location()?.url;
-      if (!loc || new URL(loc).pathname === '/no-such-page') return;
+      try {
+        if (!loc || new URL(loc).pathname === '/no-such-page') return;
+      } catch {
+        // non-URL console location: keep error
+      }
     }
-    page.problems.push(text);
+    page.problems.push(loc ? `${text} (${loc})` : text);
   });
   if (options.javaScriptEnabled !== false) {
     await page.addInitScript(() =>
@@ -75,10 +92,8 @@ async function flipMotion(page, reducedMotion) {
   await page.emulateMedia({ reducedMotion });
   const want = reducedMotion === 'reduce';
   // Chromium evaluates MediaQueryList changes on the next rendering frame and dispatches `change` as a macrotask;
-  // under heavy SwiftShader load a single frame can take several seconds.
-  await page
-    .waitForFunction((expected) => window.tkStage?.reducedMotion === expected, want, { polling: 250, timeout: 20000 })
-    .catch(() => {});
+  // under heavy SwiftShader load a single frame can take several seconds. Do not swallow timeouts.
+  await page.waitForFunction((expected) => window.tkStage?.reducedMotion === expected, want, { polling: 250, timeout: 20000 });
   await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
 }
 
@@ -159,7 +174,7 @@ async function pixel(page, x, y) {
 function contrastRatio(rgbA, rgbB) {
   const lin = (c) => {
     const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
   };
   const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const [l1, l2] = [lum(rgbA), lum(rgbB)].sort((a, b) => b - a);
@@ -179,14 +194,23 @@ function compositeRgb(fg, bg) {
   return [0, 1, 2].map((i) => Math.round(fg[i] * a + bg[i] * (1 - a)));
 }
 
-/** A response's headers, asking with a given Host header. */
-function head(path, host) {
+/** A response's status, headers, and optional text body, asking with a given Host header. */
+function fetchResp(path, host, readBody = false) {
   const target = new URL(path, url);
   const request = target.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise((resolve, reject) => {
-    const req = request(target, { method: 'GET', headers: host ? { host } : {} }, (res) => {
-      res.resume();
-      resolve(res.headers);
+    const req = request(target, { method: 'GET', headers: host ? { host } : {}, timeout: 10000 }, (res) => {
+      if (!readBody) {
+        res.resume();
+        resolve({ status: res.statusCode, headers: res.headers, body: '' });
+        return;
+      }
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('timeout', () => {
+      req.destroy(new Error(`GET ${path} timed out after 10 s`));
     });
     req.on('error', reject);
     req.end();
@@ -199,23 +223,64 @@ const SECURITY = [
   'x-content-type-options',
   'referrer-policy',
   'x-frame-options',
+  'cross-origin-opener-policy',
   'permissions-policy',
 ];
 
 await check('headers', async () => {
-  for (const path of ['/', '/no-such-page', '/tk1/model.json', '/tk1/model.bin.gz']) {
-    const headers = await head(path);
+  let astroAssetPath = null;
+  for (const [path, expectedStatus] of [
+    ['/', 200],
+    ['/no-such-page', 404],
+    ['/tk1/model.json', 200],
+    ['/tk1/model.bin.gz', 200],
+  ]) {
+    const { status, headers, body } = await fetchResp(path, undefined, path === '/');
+    if (status !== expectedStatus) return `${path} returned HTTP ${status}, expected ${expectedStatus}`;
+    if (path === '/') {
+      const m = body.match(/\/_astro\/[A-Za-z0-9._-]+\.(?:css|js)/);
+      if (m) astroAssetPath = m[0];
+    }
     const missing = SECURITY.filter((h) => !headers[h]);
     if (missing.length) return `${path} has no ${missing.join(', ')}`;
-    if (!/script-src[^;]*'sha256-/.test(headers['content-security-policy'])) return `${path}: script-src holds no hash`;
+    const csp = headers['content-security-policy'];
+    const scriptSrc = csp.match(/script-src[^;]*/)?.[0] ?? '';
+    if (!/'sha256-/.test(scriptSrc)) return `${path}: script-src holds no hash`;
+    if (/'unsafe-inline'|'unsafe-eval'/.test(scriptSrc)) return `${path}: script-src allows unsafe directive (${scriptSrc})`;
+    for (const required of ["default-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'none'", "frame-ancestors 'none'"]) {
+      if (!csp.includes(required)) return `${path}: CSP missing ${required}`;
+    }
+    if (!/max-age=31536000;\s*includeSubDomains/i.test(headers['strict-transport-security'])) {
+      return `${path}: weak HSTS ${JSON.stringify(headers['strict-transport-security'])}`;
+    }
+    if (headers['x-content-type-options'] !== 'nosniff') {
+      return `${path}: bad X-Content-Type-Options ${JSON.stringify(headers['x-content-type-options'])}`;
+    }
+    if (headers['x-frame-options'] !== 'DENY') {
+      return `${path}: bad X-Frame-Options ${JSON.stringify(headers['x-frame-options'])}`;
+    }
+    if (headers['referrer-policy'] !== 'strict-origin-when-cross-origin') {
+      return `${path}: bad Referrer-Policy ${JSON.stringify(headers['referrer-policy'])}`;
+    }
+    if (headers['cross-origin-opener-policy'] !== 'same-origin') {
+      return `${path}: bad COOP ${JSON.stringify(headers['cross-origin-opener-policy'])}`;
+    }
     const own = !new URL(url).hostname.endsWith('.workers.dev');
     if (own && headers['x-robots-tag']) return `${path} is marked ${headers['x-robots-tag']} on its own domain`;
     if (!own && headers['x-robots-tag'] !== 'noindex') return `${path} on the workers.dev copy is not marked noindex`;
   }
+  if (!astroAssetPath) return 'could not locate a /_astro/* asset link in / HTML';
+  const asset = await fetchResp(astroAssetPath);
+  if (asset.status !== 200) return `${astroAssetPath} returned HTTP ${asset.status}`;
+  if (asset.headers['cache-control'] !== 'public, max-age=31536000, immutable') {
+    return `${astroAssetPath}: bad Cache-Control ${JSON.stringify(asset.headers['cache-control'])}`;
+  }
   // Only a local server answers for any host; against the live site, run this check on the workers.dev copy itself.
   if (!['localhost', '127.0.0.1'].includes(new URL(url).hostname)) return;
-  const copy = await head('/', 'totalkinematics-tech.example.workers.dev');
-  if (copy['x-robots-tag'] !== 'noindex') return 'the workers.dev copy is not marked noindex';
+  for (const host of ['totalkinematics-tech.example.workers.dev', 'v1-totalkinematics-tech.example.workers.dev']) {
+    const copy = await fetchResp('/', host);
+    if (copy.headers['x-robots-tag'] !== 'noindex') return `${host} is not marked noindex`;
+  }
 });
 
 await check('csp', async () => {
@@ -243,12 +308,23 @@ await check('csp', async () => {
   const ran = await page.evaluate(() => document.documentElement.classList.contains('js'));
   await page.close();
   const page404 = await open({ allow404: true });
-  await page404.goto(new URL('/no-such-page', url).href, { waitUntil: 'load' });
-  const ran404 = await page404.evaluate(() => document.documentElement.classList.contains('js'));
+  const res404 = await page404.goto(new URL('/no-such-page', url).href, { waitUntil: 'load' });
+  const info404 = await page404.evaluate(() => ({
+    ran: document.documentElement.classList.contains('js'),
+    hasH1: Boolean(document.querySelector('h1')?.textContent?.trim()),
+    hasHomeLink: Boolean(document.querySelector('a[href="/"]')),
+    noindex: document.querySelector('meta[name="robots"]')?.getAttribute('content') === 'noindex',
+    hasCanonical: Boolean(document.querySelector('link[rel="canonical"]')),
+    hasOgUrl: Boolean(document.querySelector('meta[property="og:url"]')),
+  }));
   await page404.close();
   const problems = [...page.problems, ...page404.problems];
   if (problems.length) return problems.slice(0, 3).join(' | ');
-  if (!ran || !ran404) return 'the inline script did not run';
+  if (res404?.status() !== 404) return `/no-such-page returned HTTP ${res404?.status()}, expected 404`;
+  if (!ran || !info404.ran) return 'the inline script did not run';
+  if (!info404.hasH1 || !info404.hasHomeLink || !info404.noindex || info404.hasCanonical || info404.hasOgUrl) {
+    return `bad 404 page metadata/a11y: ${JSON.stringify(info404)}`;
+  }
   if (loaded !== 'dog1,glove1,hand1,tk1,run') return `loaded only ${loaded}`;
 });
 
@@ -948,6 +1024,7 @@ await check('console-reachable', async () => {
         const lastVisibleAtBottom = lastR
           ? Math.min(lastR.bottom, logR.bottom) - Math.max(lastR.top, logR.top) >= Math.min(10, lastR.height)
           : false;
+        const listEl = log.querySelector('ol');
         return {
           clock,
           expectedClock,
@@ -955,6 +1032,10 @@ await check('console-reachable', async () => {
           taskHeight: taskR?.height ?? 0,
           taskVisiblePx,
           taskInsideLog: task ? log.contains(task) : false,
+          logTag: log.tagName,
+          listTag: listEl?.tagName ?? null,
+          listRole: listEl?.getAttribute('role') ?? null,
+          listItemsInList: listEl ? listEl.querySelectorAll(':scope > li').length : 0,
           logOverflowY: logStyle.overflowY,
           logMask: logStyle.maskImage,
           logRole: log.getAttribute('role'),
@@ -971,6 +1052,9 @@ await check('console-reachable', async () => {
       });
       await page.close();
       const ctx = `${viewport.width}x${viewport.height} ${mode}`;
+      if (state.logTag === 'OL' || state.listTag !== 'OL' || state.listRole === 'region' || state.listItemsInList !== state.totalRows) {
+        return `${ctx}: invalid console list/region ARIA structure (${JSON.stringify(state)})`;
+      }
       if (!state.taskText.includes('Pick up the red bottle') || state.taskHeight <= 0 || state.taskVisiblePx < state.taskHeight - 1) {
         return `${ctx}: task prompt clipped or hidden (${JSON.stringify(state)})`;
       }
@@ -1040,8 +1124,8 @@ await check('no-js-reduced', async () => {
   }
   const visibleCards = noJs.cards.filter((c) => c.opacity === '1' && c.visibility === 'visible' && c.height > 0);
   const distinctTops = new Set(visibleCards.map((c) => c.top)).size;
-  if (visibleCards.length !== 6 || distinctTops !== 6) {
-    return `no-js did not show all 6 KineBench tasks stacked cleanly: ${JSON.stringify(noJs.cards)}`;
+  if (visibleCards.length !== expectedTaskCount || distinctTops !== expectedTaskCount) {
+    return `no-js did not show all ${expectedTaskCount} KineBench tasks stacked cleanly: ${JSON.stringify(noJs.cards)}`;
   }
   if (exposedTabpanels > 0 && exposedTabs === 0) {
     return `no-js exposed ${exposedTabpanels} orphan tabpanel(s) with 0 tabs`;
@@ -1114,6 +1198,7 @@ await check('kinebench-a11y', async () => {
       deckRoledescription: deck.getAttribute('aria-roledescription'),
       deckLabel: deck.getAttribute('aria-label'),
       panelRole: document.querySelector('#kb-panel-0')?.getAttribute('role'),
+      panelRoledescription: document.querySelector('#kb-panel-0')?.getAttribute('aria-roledescription'),
       role: ticks.getAttribute('role'),
       tabRole: tab.getAttribute('role'),
       tabLabel: tab.getAttribute('aria-label'),
@@ -1140,6 +1225,8 @@ await check('kinebench-a11y', async () => {
     );
   });
   await page.locator('#kb-tab-0').focus();
+  await page.keyboard.press('Alt+ArrowRight');
+  const altIgnored = await page.evaluate(() => document.querySelector('#kb-tab-0')?.getAttribute('aria-selected') === 'true');
   await page.keyboard.press('ArrowRight');
   await page.locator('#kb-panel-1 .ins').scrollIntoViewIfNeeded();
   const afterKey = await page.evaluate(() => {
@@ -1181,7 +1268,10 @@ await check('kinebench-a11y', async () => {
   ) {
     return `missing APG carousel semantics on [data-deck]: dom=${JSON.stringify({ role: info.deckRole, roledescription: info.deckRoledescription, label: info.deckLabel })}, ax=${JSON.stringify(axCarousel ? { role: axCarousel.role?.value, name: axCarousel.name?.value } : null)}`;
   }
-  if (info.panelRole !== 'tabpanel' || info.role !== 'tablist' || info.tabRole !== 'tab') return `bad KineBench roles: ${JSON.stringify(info)}`;
+  if (info.panelRole !== 'tabpanel' || info.panelRoledescription !== null || info.role !== 'tablist' || info.tabRole !== 'tab') {
+    return `bad KineBench roles: ${JSON.stringify(info)}`;
+  }
+  if (!altIgnored) return 'Alt+ArrowRight switched KineBench tab instead of ignoring modifier shortcut';
   if (info.tabLabel !== info.firstId) return `tab aria-label ${JSON.stringify(info.tabLabel)} should match task id ${JSON.stringify(info.firstId)}`;
   if (info.tabH < 24 || info.scrollW < 24) return `target below 24px: tabH=${info.tabH}, scrollW=${info.scrollW}`;
   if (info.navHidden !== 'true') return 'Nav Lockup SVG missing aria-hidden="true"';
@@ -1405,14 +1495,14 @@ await check('kinebench-a11y', async () => {
   await deckPage.evaluate(() => document.querySelector('#kb-tab-1').blur());
   const stayedPausedAfterBlur = await deckDiag(deckPage);
   // Longer tasks like sort-two scale dwell above the 4.2 s base so they remain readable.
-  await deckPage.click('#kb-tab-4');
+  await deckPage.click('[data-tick][aria-label="sort-two"]');
   const sortTwoDwell = await currentDwell(deckPage);
   const sortTwoDiag = await deckDiag(deckPage);
-  // Sample rendered pixels of unselected (#kb-tab-5) and paused-at-t=0 selected (#kb-tab-4) ticks against .deck background.
+  // Sample rendered pixels of an unselected tab and paused-at-t=0 selected (sort-two) tick against .deck background.
   const tickCoords = await deckPage.evaluate(() => {
     const deckR = document.querySelector('[data-deck]').getBoundingClientRect();
-    const selR = document.querySelector('#kb-tab-4 span').getBoundingClientRect();
-    const unselR = document.querySelector('#kb-tab-5 span').getBoundingClientRect();
+    const selR = document.querySelector('[data-tick][aria-label="sort-two"] span').getBoundingClientRect();
+    const unselR = document.querySelector('[data-tick][aria-selected="false"] span').getBoundingClientRect();
     return {
       bg: [Math.round(deckR.left + 12), Math.round(selR.top - 10)],
       sel: [Math.round(selR.left + selR.width / 2), Math.round(selR.top + selR.height / 2)],
@@ -1467,6 +1557,89 @@ await check('kinebench-a11y', async () => {
     return `touch tap did not hold selected card past dwell: before=${JSON.stringify({ ...tapBefore, ...tapBeforeDiag })}, after=${JSON.stringify({ ...tapAfter, ...tapAfterDiag })}`;
   }
 });
+
+await check('motion-pause', async () => {
+  const page = await open({ reducedMotion: 'no-preference' });
+  await ready(page);
+  const btn = page.locator('[data-motion-toggle]');
+  await btn.click();
+  await page.waitForFunction(
+    () =>
+      document.documentElement.classList.contains('motion-paused') &&
+      window.tkStage?.reducedMotion === true &&
+      window.tkStage.frames <= 0 &&
+      !window.tkStage.running,
+    null,
+    { polling: 200, timeout: 15000 },
+  );
+  const pausedState = await page.evaluate(() => ({
+    pressed: document.querySelector('[data-motion-toggle]')?.getAttribute('aria-pressed'),
+    stageReduced: window.tkStage.reducedMotion,
+    frame: window.tkStage.renderer.info.render.frame,
+  }));
+  await page.waitForTimeout(1000);
+  const frameAfter = await page.evaluate(() => window.tkStage.renderer.info.render.frame);
+  await btn.click();
+  await page.waitForFunction(
+    () => !document.documentElement.classList.contains('motion-paused') && window.tkStage?.reducedMotion === false && window.tkStage.running,
+    null,
+    { polling: 200, timeout: 15000 },
+  );
+  await page.close();
+  if (pausedState.pressed !== 'true' || !pausedState.stageReduced || frameAfter !== pausedState.frame) {
+    return `in-page Pause motion control did not idle stage: ${JSON.stringify({ pausedState, frameAfter })}`;
+  }
+});
+
+await check(
+  'reveal-fallback',
+  async () => {
+    // 1. JS enabled, module script blocked: all [data-reveal] sections stay visible (opacity: 1).
+    const blocked = await open();
+    await blocked.route('**/_astro/*.js', (route) => route.abort('failed'));
+    await blocked.goto(url, { waitUntil: 'load' });
+    const hiddenBlocked = await blocked.evaluate(() =>
+      [...document.querySelectorAll('[data-reveal]')].filter((el) => getComputedStyle(el).opacity !== '1').length,
+    );
+    await blocked.close();
+    if (hiddenBlocked > 0) return `blocked module JS left ${hiddenBlocked} [data-reveal] element(s) hidden`;
+
+    // 2. Print media, landmark containment, 320px footer reflow, and <=960px mobile nav disclosure.
+    const page = await open({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' });
+    await page.goto(url, { waitUntil: 'load' });
+    const layout = await page.evaluate(() => ({
+      closeInMain: Boolean(document.querySelector('main [data-close]')),
+      skipHref: document.querySelector('a.skip')?.getAttribute('href') ?? null,
+      overflowX: document.documentElement.scrollWidth - window.innerWidth,
+      menuDisplay: getComputedStyle(document.querySelector('[data-nav-toggle]')).display,
+    }));
+    await page.click('[data-nav-toggle]');
+    const navOpened = await page.evaluate(() => ({
+      expanded: document.querySelector('[data-nav-toggle]')?.getAttribute('aria-expanded'),
+      navVisible: getComputedStyle(document.querySelector('[data-nav-panel]')).display !== 'none',
+    }));
+    await page.emulateMedia({ media: 'print' });
+    const hiddenPrint = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-reveal]')].filter((el) => getComputedStyle(el).opacity !== '1').length,
+    );
+    await page.close();
+    if (!layout.closeInMain || layout.skipHref !== '#main') return `bad landmarks/skip link: ${JSON.stringify(layout)}`;
+    if (layout.overflowX > 1) return `320px viewport overflowed horizontally by ${layout.overflowX}px`;
+    if (layout.menuDisplay === 'none' || navOpened.expanded !== 'true' || !navOpened.navVisible) {
+      return `mobile nav disclosure failed: ${JSON.stringify({ layout, navOpened })}`;
+    }
+    if (hiddenPrint > 0) return `print media left ${hiddenPrint} [data-reveal] element(s) hidden`;
+  },
+  { ignoreProblems: /_astro\/.*\.js|Failed to load resource/i },
+);
+
+if (only) {
+  const unknown = only.filter((n) => !registeredChecks.has(n));
+  if (unknown.length || ranChecks.size === 0) {
+    failed++;
+    console.log(`FAIL ONLY: matched ${ranChecks.size} check(s); unknown=${JSON.stringify(unknown)}`);
+  }
+}
 
 await browser.close();
 process.exit(failed ? 1 : 0);
