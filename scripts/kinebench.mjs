@@ -64,23 +64,85 @@ function parseArgs(argv) {
   return { oracle, none, commit: resolveCommit({ commit, repo }), out };
 }
 
-const read = (path) =>
-  readFileSync(path, 'utf8')
-    .split(/\r?\n/)
-    .filter((line) => line.trim())
-    .map((line) => JSON.parse(line))
-    .map((e) => ({
+function read(path, expectedAgent) {
+  const lines = readFileSync(path, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^[ \t]*$/.test(line)) continue;
+    const lineno = i + 1;
+    let e;
+    try {
+      e = JSON.parse(line);
+    } catch (err) {
+      throw new Error(`${path}:${lineno}: invalid JSON: ${err.message}`);
+    }
+    if (!e || typeof e !== 'object' || Array.isArray(e)) {
+      throw new Error(`${path}:${lineno}: expected JSON object record`);
+    }
+    if (typeof e.task !== 'string' || !e.task) {
+      throw new Error(`${path}:${lineno}: missing non-empty task id`);
+    }
+    if (e.agent !== expectedAgent) {
+      throw new Error(`${path}:${lineno}: expected agent "${expectedAgent}", got ${JSON.stringify(e.agent)}`);
+    }
+    if (e.error != null || e.stop === 'error') {
+      throw new Error(
+        `${path}:${lineno}: ${expectedAgent} episode "${e.task}" errored (${e.error ?? e.stop}); upstream leaves it unscored, re-run it`,
+      );
+    }
+    if (typeof e.seed !== 'number' || !Number.isInteger(e.seed) || e.seed < 0) {
+      throw new Error(`${path}:${lineno}: ${expectedAgent} episode "${e.task}" has invalid integer seed ${JSON.stringify(e.seed)}`);
+    }
+    if (typeof e.instruction !== 'string' || !e.instruction) {
+      throw new Error(`${path}:${lineno}: ${expectedAgent} episode "${e.task}" has missing instruction`);
+    }
+    if (typeof e.detail !== 'string') {
+      throw new Error(`${path}:${lineno}: ${expectedAgent} episode "${e.task}" has non-string detail`);
+    }
+    if (typeof e.success !== 'boolean') {
+      throw new Error(`${path}:${lineno}: ${expectedAgent} episode "${e.task}" is missing a boolean success score`);
+    }
+    if (typeof e.robot_seconds !== 'number' || !Number.isFinite(e.robot_seconds) || e.robot_seconds < 0) {
+      throw new Error(
+        `${path}:${lineno}: ${expectedAgent} episode "${e.task}" has non-finite robot_seconds ${JSON.stringify(e.robot_seconds)}`,
+      );
+    }
+    if (!Array.isArray(e.calls)) {
+      throw new Error(`${path}:${lineno}: ${expectedAgent} episode "${e.task}" is missing a calls array`);
+    }
+    const calls = e.calls.map((c, idx) => {
+      if (!c || typeof c !== 'object' || Array.isArray(c)) {
+        throw new Error(`${path}:${lineno}: ${expectedAgent} episode "${e.task}" call #${idx} is not an object`);
+      }
+      if (typeof c.tool !== 'string' || !c.tool) {
+        throw new Error(`${path}:${lineno}: ${expectedAgent} episode "${e.task}" call #${idx} has invalid tool`);
+      }
+      if (typeof c.t !== 'number' || !Number.isFinite(c.t) || c.t < 0) {
+        throw new Error(
+          `${path}:${lineno}: ${expectedAgent} episode "${e.task}" call #${idx} has non-finite timestamp ${JSON.stringify(c.t)}`,
+        );
+      }
+      if (typeof c.reply !== 'string') {
+        throw new Error(`${path}:${lineno}: ${expectedAgent} episode "${e.task}" call #${idx} has non-string reply`);
+      }
+      return { tool: c.tool, t: c.t, reply: c.reply };
+    });
+    out.push({
       task: e.task,
       seed: e.seed,
       instruction: e.instruction,
       success: e.success,
       detail: e.detail,
       robotSeconds: e.robot_seconds,
-      calls: e.calls.map((c) => ({ tool: c.tool, t: c.t, reply: c.reply })),
-    }));
+      calls,
+    });
+  }
+  return out;
+}
 
 const { oracle, none, commit, out: outPath } = parseArgs(process.argv.slice(2));
-const episodes = { oracle: read(oracle), null: read(none) };
+const episodes = { oracle: read(oracle, 'oracle'), null: read(none, 'null') };
 if (episodes.oracle.length === 0) {
   throw new Error('oracle episodes file contains no episodes');
 }

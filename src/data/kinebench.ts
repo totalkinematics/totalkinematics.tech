@@ -1,8 +1,24 @@
+export const KINEBENCH_TASKS = [
+  'pick-named',
+  'place-on-pad',
+  'count',
+  'nearest-hand',
+  'sort-two',
+  'walk-to-ball',
+  'walk-and-pick',
+] as const;
+
 export interface KineBenchEpisode {
   task: string;
   instruction: string;
   detail: string;
-  success?: boolean;
+  success: boolean;
+  seed?: number;
+  agent?: string;
+  error?: string | null;
+  stop?: string;
+  robotSeconds?: number;
+  calls?: readonly { tool: string; t: number; reply: string }[];
 }
 
 export interface KineBenchTaskCard {
@@ -13,13 +29,38 @@ export interface KineBenchTaskCard {
 
 /**
  * Derive and cross-check the card's "Scored" question directly from an oracle episode's instruction and detail.
- * Throws if an unknown task appears or if the episode's instruction and oracle detail disagree, so the site copy
- * can never silently drift from kinebench.json after a seed or task change.
+ * Throws if an unknown task appears, if the episode errored/diverged or has invalid fields, or if the episode's
+ * instruction and oracle detail disagree, so the site copy can never silently drift from kinebench.json.
  */
 export function scoredCheck(episode: KineBenchEpisode): string {
-  const { task, instruction, detail, success } = episode;
-  if (success === false) {
+  const { task, instruction, detail, success, error, stop, agent, robotSeconds, seed, calls } = episode;
+  if (error != null || stop === 'error') {
+    throw new Error(`oracle episode "${task}" errored: ${error ?? stop} (unscored upstream; re-run it)`);
+  }
+  if (agent !== undefined && agent !== 'oracle') {
+    throw new Error(`oracle episode "${task}" has unexpected agent ${JSON.stringify(agent)}`);
+  }
+  if (typeof success !== 'boolean') {
+    throw new Error(`oracle episode "${task}" is missing a boolean success score`);
+  }
+  if (success !== true) {
     throw new Error(`oracle episode "${task}" failed: ${detail} (the task is broken upstream; see docs/kinebench.md)`);
+  }
+  if (seed !== undefined && (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0)) {
+    throw new Error(`oracle episode "${task}" has invalid seed ${JSON.stringify(seed)}`);
+  }
+  if (robotSeconds !== undefined && (typeof robotSeconds !== 'number' || !Number.isFinite(robotSeconds) || robotSeconds < 0)) {
+    throw new Error(`oracle episode "${task}" has non-finite robotSeconds ${JSON.stringify(robotSeconds)}`);
+  }
+  if (calls !== undefined) {
+    if (!Array.isArray(calls)) {
+      throw new Error(`oracle episode "${task}" has non-array calls`);
+    }
+    for (const c of calls) {
+      if (typeof c?.t !== 'number' || !Number.isFinite(c.t) || c.t < 0) {
+        throw new Error(`oracle episode "${task}" has non-finite call timestamp ${JSON.stringify(c?.t)}`);
+      }
+    }
   }
   switch (task) {
     case 'pick-named': {
@@ -46,6 +87,10 @@ export function scoredCheck(episode: KineBenchEpisode): string {
       }
       const m = /^answered (\d+)$/.exec(detail);
       if (!m) throw new Error(`kinebench "${task}": unexpected detail ${JSON.stringify(detail)}`);
+      const count = Number(m[1]);
+      if (!Number.isInteger(count) || count < 1) {
+        throw new Error(`kinebench "${task}": invalid answered count ${JSON.stringify(detail)}`);
+      }
       return `Is the answer ${m[1]}?`;
     }
     case 'nearest-hand': {
@@ -70,10 +115,24 @@ export function scoredCheck(episode: KineBenchEpisode): string {
       if (!/^Walk over to the \w+ ball and stop within half a metre of it\.$/.test(instruction)) {
         throw new Error(`kinebench "${task}": unexpected instruction ${JSON.stringify(instruction)}`);
       }
-      if (!/^stopped \d+\.\d+ m from the ball's centre$/.test(detail)) {
+      const m = /^stopped (\d+\.\d+) m from the ball's centre$/.exec(detail);
+      if (!m) {
         throw new Error(`kinebench "${task}": unexpected detail ${JSON.stringify(detail)}`);
       }
+      const gap = Number(m[1]);
+      if (!Number.isFinite(gap) || gap < 0 || gap >= 0.56) {
+        throw new Error(`kinebench "${task}": stop distance ${m[1]} m exceeds passing threshold`);
+      }
       return 'Did it stop within half a metre of the ball?';
+    }
+    case 'walk-and-pick': {
+      const m = /^Walk up to the table, pick up the (.+?) and hold it\.$/.exec(instruction);
+      if (!m) throw new Error(`kinebench "${task}": unexpected instruction ${JSON.stringify(instruction)}`);
+      const target = m[1];
+      if (detail !== `holding the ${target}`) {
+        throw new Error(`kinebench "${task}": detail ${JSON.stringify(detail)} does not match instruction target ${JSON.stringify(target)}`);
+      }
+      return `Is the ${target} held up while standing at the table?`;
     }
     default:
       throw new Error(`kinebench: unknown task ${JSON.stringify(task)}`);

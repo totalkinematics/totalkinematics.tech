@@ -14,13 +14,14 @@ const DATA = fileURLToPath(new URL('../src/data/kinebench.json', import.meta.url
 const EPISODE = JSON.stringify({
   task: 'pick-named',
   seed: 0,
+  agent: 'oracle',
   instruction: 'Pick up the yellow block and hold it.',
   success: true,
   detail: 'holding the yellow block',
   robot_seconds: 15.8,
   calls: [{ tool: 'stand', t: 2.8, reply: 'Done: standing' }],
 });
-const NULL_EPISODE = EPISODE.replace('"success":true', '"success":false');
+const NULL_EPISODE = EPISODE.replace('"agent":"oracle"', '"agent":"null"').replace('"success":true', '"success":false');
 
 test('kinebench.mjs records tk1 40-char commit metadata when --commit is passed', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'kb-'));
@@ -137,6 +138,7 @@ test('scoredCheck derives Scored copy from episode data and rejects mismatched o
       task: 'pick-named',
       instruction: 'Pick up the red block and hold it.',
       detail: 'holding the red block',
+      success: true,
     }),
     'Is the red block held up?',
   );
@@ -145,6 +147,7 @@ test('scoredCheck derives Scored copy from episode data and rejects mismatched o
       task: 'count',
       instruction: 'How many green objects are on the table in front of you? Answer with finish, giving just the number.',
       detail: 'answered 3',
+      success: true,
     }),
     'Is the answer 3?',
   );
@@ -153,9 +156,36 @@ test('scoredCheck derives Scored copy from episode data and rejects mismatched o
       task: 'nearest-hand',
       instruction: 'Pick up whichever object on the table is nearest your left hand, and hold it.',
       detail: 'holding the red can',
+      success: true,
     }),
     'Is the object nearest the left hand held?',
   );
+  assert.equal(
+    scoredCheck({
+      task: 'walk-and-pick',
+      instruction: 'Walk up to the table, pick up the green bottle and hold it.',
+      detail: 'holding the green bottle',
+      success: true,
+    }),
+    'Is the green bottle held up while standing at the table?',
+  );
+
+  // Full 7-task set (committed 6 + walk-and-pick) builds cleanly.
+  const sevenTasks = buildKineBenchTasks([
+    ...bench.oracle,
+    {
+      task: 'walk-and-pick',
+      instruction: 'Walk up to the table, pick up the green bottle and hold it.',
+      detail: 'holding the green bottle',
+      success: true,
+    },
+  ]);
+  assert.equal(sevenTasks.length, 7);
+  assert.deepEqual(sevenTasks.at(-1), {
+    id: 'walk-and-pick',
+    instruction: 'Walk up to the table, pick up the green bottle and hold it.',
+    check: 'Is the green bottle held up while standing at the table?',
+  });
 
   // Contradictory instruction vs detail must throw (both directly and via kinebench.mjs CLI).
   assert.throws(
@@ -164,12 +194,87 @@ test('scoredCheck derives Scored copy from episode data and rejects mismatched o
         task: 'pick-named',
         instruction: 'Pick up the red block and hold it.',
         detail: 'holding the yellow block',
+        success: true,
       }),
     /does not match/i,
   );
   assert.throws(
-    () => scoredCheck({ task: 'no-such-task', instruction: 'Do something.', detail: 'done' }),
+    () =>
+      scoredCheck({
+        task: 'walk-and-pick',
+        instruction: 'Walk up to the table, pick up the green bottle and hold it.',
+        detail: 'holding the yellow block',
+        success: true,
+      }),
+    /does not match/i,
+  );
+  assert.throws(
+    () =>
+      scoredCheck({
+        task: 'walk-and-pick',
+        instruction: 'Pick up the green bottle and hold it.',
+        detail: 'holding the green bottle',
+        success: true,
+      }),
+    /unexpected instruction/i,
+  );
+  assert.throws(
+    () => scoredCheck({ task: 'no-such-task', instruction: 'Do something.', detail: 'done', success: true }),
     /unknown task/i,
+  );
+
+  // Missing/null success, errored episodes, wrong agent, and non-finite numbers must throw in scoredCheck.
+  assert.throws(
+    () =>
+      scoredCheck({
+        task: 'pick-named',
+        instruction: 'Pick up the red block and hold it.',
+        detail: 'holding the red block',
+      }),
+    /boolean success/i,
+  );
+  assert.throws(
+    () =>
+      scoredCheck({
+        task: 'pick-named',
+        instruction: 'Pick up the red block and hold it.',
+        detail: 'holding the red block',
+        success: null,
+      }),
+    /boolean success/i,
+  );
+  assert.throws(
+    () =>
+      scoredCheck({
+        task: 'pick-named',
+        instruction: 'Pick up the red block and hold it.',
+        detail: 'holding the red block',
+        success: true,
+        error: 'simulation diverged',
+      }),
+    /errored/i,
+  );
+  assert.throws(
+    () =>
+      scoredCheck({
+        task: 'pick-named',
+        instruction: 'Pick up the red block and hold it.',
+        detail: 'holding the red block',
+        success: true,
+        agent: 'seer',
+      }),
+    /agent/i,
+  );
+  assert.throws(
+    () =>
+      scoredCheck({
+        task: 'pick-named',
+        instruction: 'Pick up the red block and hold it.',
+        detail: 'holding the red block',
+        success: true,
+        robotSeconds: Number.POSITIVE_INFINITY,
+      }),
+    /finite/i,
   );
 
   const dir = await mkdtemp(join(tmpdir(), 'kb-mismatch-'));
@@ -194,6 +299,7 @@ test('kinebench.mjs rejects failed or empty oracle episodes without writing --ou
   const failedOracle = JSON.stringify({
     task: 'pick-named',
     seed: 0,
+    agent: 'oracle',
     instruction: 'Pick up the yellow block and hold it.',
     success: false,
     detail: 'the yellow block is not held up',
@@ -239,12 +345,14 @@ test('kinebench.mjs rejects empty, unscored, or incomplete null episodes without
   const countEpisode = JSON.stringify({
     task: 'count',
     seed: 0,
+    agent: 'oracle',
     instruction: 'How many purple objects are on the table in front of you? Answer with finish, giving just the number.',
     success: true,
     detail: 'answered 2',
     robot_seconds: 0,
     calls: [{ tool: 'finish', t: 0, reply: 'finished' }],
   });
+  const countNull = countEpisode.replace('"agent":"oracle"', '"agent":"null"').replace('"success":true', '"success":false');
   await writeFile(oracle, `${EPISODE}\n${countEpisode}\n`);
 
   // Empty null.jsonl must fail without writing --out.
@@ -256,9 +364,9 @@ test('kinebench.mjs rejects empty, unscored, or incomplete null episodes without
   assert.equal(existsSync(out), false);
 
   // Unscored null episode (missing boolean success) must fail without writing --out.
-  const unscored = JSON.parse(EPISODE);
+  const unscored = JSON.parse(NULL_EPISODE);
   delete unscored.success;
-  await writeFile(none, `${JSON.stringify(unscored)}\n${countEpisode.replace('"success":true', '"success":false')}\n`);
+  await writeFile(none, `${JSON.stringify(unscored)}\n${countNull}\n`);
   assert.throws(
     () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
     /null episode "pick-named" is missing a boolean success score/i,
@@ -283,9 +391,9 @@ test('kinebench.mjs rejects passing null episodes, duplicate task IDs, and oracl
   const seed1Oracle = JSON.stringify({ ...JSON.parse(EPISODE), seed: 1 });
   const seed1Null = JSON.stringify({ ...JSON.parse(NULL_EPISODE), seed: 1 });
 
-  // Passing oracle.jsonl as null.jsonl (success: true in null) must fail without writing --out.
+  // Passing a null episode that unexpectedly succeeded must fail without writing --out.
   await writeFile(oracle, `${EPISODE}\n`);
-  await writeFile(none, `${EPISODE}\n`);
+  await writeFile(none, `${JSON.stringify({ ...JSON.parse(NULL_EPISODE), success: true })}\n`);
   assert.throws(
     () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
     /null episode "pick-named" unexpectedly succeeded/i,
@@ -322,4 +430,120 @@ test('kinebench.mjs rejects passing null episodes, duplicate task IDs, and oracl
   // buildKineBenchTasks itself must also reject duplicate task IDs directly.
   const epObj = JSON.parse(EPISODE);
   assert.throws(() => buildKineBenchTasks([epObj, { ...epObj }]), /duplicate task/i);
+});
+
+test('kinebench.mjs rejects errored episodes, wrong agents, non-finite numbers, and missing/null success, and accepts walk-and-pick', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'kb-hard-'));
+  const oracle = join(dir, 'oracle.jsonl');
+  const none = join(dir, 'null.jsonl');
+  const out = join(dir, 'kinebench.json');
+  const sha = '1'.repeat(40);
+
+  // Errored/diverged null episode must be rejected even though success is false.
+  await writeFile(oracle, `${EPISODE}\n`);
+  await writeFile(
+    none,
+    `${JSON.stringify({ ...JSON.parse(NULL_EPISODE), error: 'simulation diverged', detail: 'simulation diverged' })}\n`,
+  );
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /errored/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // Errored oracle episode must also be rejected even if success is true.
+  await writeFile(oracle, `${JSON.stringify({ ...JSON.parse(EPISODE), error: 'daemon crash' })}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /errored/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // Wrong or missing agent names must be rejected.
+  await writeFile(oracle, `${JSON.stringify({ ...JSON.parse(EPISODE), agent: 'seer' })}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /expected agent "oracle"/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  await writeFile(oracle, `${EPISODE}\n`);
+  await writeFile(none, `${EPISODE}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /expected agent "null"/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  const noAgent = JSON.parse(EPISODE);
+  delete noAgent.agent;
+  await writeFile(oracle, `${JSON.stringify(noAgent)}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /expected agent "oracle"/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // Missing/null success on oracle must be rejected.
+  await writeFile(oracle, `${JSON.stringify({ ...JSON.parse(EPISODE), success: null })}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /boolean success/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // Overflow literal (1e999 -> Infinity) must be rejected instead of serializing as null.
+  await writeFile(oracle, `${EPISODE.replace('"robot_seconds":15.8', '"robot_seconds":1e999')}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /finite/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // Overflow literal in call timestamp must be rejected.
+  await writeFile(oracle, `${EPISODE.replace('"t":2.8', '"t":1e999')}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /finite/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // Missing calls array must be rejected cleanly.
+  const noCalls = JSON.parse(EPISODE);
+  delete noCalls.calls;
+  await writeFile(oracle, `${JSON.stringify(noCalls)}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n`);
+  assert.throws(
+    () => execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { stdio: 'pipe' }),
+    /calls/i,
+  );
+  assert.equal(existsSync(out), false);
+
+  // walk-and-pick round-trips cleanly through kinebench.mjs.
+  const walkAndPickOracle = JSON.stringify({
+    task: 'walk-and-pick',
+    seed: 0,
+    agent: 'oracle',
+    instruction: 'Walk up to the table, pick up the green bottle and hold it.',
+    success: true,
+    detail: 'holding the green bottle',
+    robot_seconds: 31.4,
+    calls: [{ tool: 'stand', t: 2.8, reply: 'Done: standing' }],
+  });
+  const walkAndPickNull = walkAndPickOracle
+    .replace('"agent":"oracle"', '"agent":"null"')
+    .replace('"success":true', '"success":false')
+    .replace('"holding the green bottle"', '"the green bottle is not held up"');
+  await writeFile(oracle, `${EPISODE}\n${walkAndPickOracle}\n`);
+  await writeFile(none, `${NULL_EPISODE}\n${walkAndPickNull}\n`);
+  execFileSync(process.execPath, [SCRIPT, oracle, none, '--commit', sha, '--out', out], { encoding: 'utf8' });
+  const written = JSON.parse(await readFile(out, 'utf8'));
+  assert.equal(written.oracle.length, 2);
+  assert.equal(written.oracle[1].task, 'walk-and-pick');
 });
