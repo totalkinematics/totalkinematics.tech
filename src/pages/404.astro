@@ -3,13 +3,14 @@ import Layout from '../layouts/Layout.astro';
 import Lockup from '../components/Lockup.astro';
 ---
 
-<Layout title="404 · Total Kinematics">
-  <meta slot="head" name="robots" content="noindex" />
-  <main>
-    <a href="/" aria-label="Total Kinematics, home">
+<Layout title="404 · Total Kinematics" description="Page not found." noindex>
+  <main class="wrap">
+    <a class="mark-link" href="/" aria-label="Total Kinematics, home">
       <Lockup variant="mark" class="mark" stroke={14} />
     </a>
-    <p class="mono">404</p>
+    <h1 class="mono">404 — Page not found</h1>
+    <p class="detail">The page you requested does not exist.</p>
+    <a class="home mono" href="/">Return home</a>
   </main>
 </Layout>
 
@@ -20,7 +21,17 @@ import Lockup from '../components/Lockup.astro';
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 44px;
+    gap: 24px;
+    text-align: center;
+  }
+
+  .mark-link {
+    color: var(--ink);
+    transition: color 0.2s var(--ease);
+  }
+
+  .mark-link:hover {
+    color: var(--signal);
   }
 
   main :global(.mark) {
@@ -29,7 +40,38 @@ import Lockup from '../components/Lockup.astro';
     overflow: visible;
   }
 
-  p {
-    color: var(--ink-3);
+  h1 {
+    font-weight: 400;
+    font-size: 13px;
+    color: var(--ink);
+  }
+
+  .detail {
+    color: var(--ink-2);
+    font-size: 16px;
+  }
+
+  .home {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid #6b6964;
+    color: var(--ink);
+    transition:
+      color 0.2s var(--ease),
+      border-color 0.2s var(--ease);
+  }
+
+  .home:hover {
+    color: var(--signal);
+    border-color: var(--signal);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mark-link,
+    .home {
+      transition: none;
+    }
   }
 </style>

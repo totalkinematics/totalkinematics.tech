@@ -11,13 +11,34 @@ const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 const motion = window.matchMedia(REDUCED_MOTION);
 // Updated from MediaQueryListEvent.matches without polling `motion.matches`:
 // reading `.matches` on a listened MQL before BeginMainFrame swallows Blink's `change` event.
-let reduced = motion.matches;
+let osReduced = motion.matches;
+let userPaused = false;
+let reduced = osReduced || userPaused;
+let activeStage: Stage | null = null;
+const motionListeners = new Set<(on: boolean) => void>();
+
 const pageAbort = new AbortController();
 window.addEventListener('pagehide', (e) => {
-  if (!e.persisted) pageAbort.abort();
+  if (!e.persisted) {
+    pageAbort.abort();
+    try {
+      activeStage?.dispose();
+    } catch {
+      // ignore teardown errors on unload
+    }
+    activeStage = null;
+  }
 });
 const $ = <T extends Element = HTMLElement>(s: string, el: ParentNode = document) => el.querySelector<T>(s);
 const $$ = <T extends Element = HTMLElement>(s: string, el: ParentNode = document) => [...el.querySelectorAll<T>(s)];
+const byHash = (href: string | null) => {
+  if (!href || !href.startsWith('#') || href.length < 2) return null;
+  try {
+    return document.getElementById(decodeURIComponent(href.slice(1)));
+  } catch {
+    return null;
+  }
+};
 
 // Drawings animated in their own markup hold still too.
 function syncSvgs() {
@@ -32,20 +53,63 @@ function syncSvgs() {
 }
 syncSvgs();
 
-// Lenis smooth scroll keeps its load-time reduced-motion choice; anchor jumps respect live `reduced`.
-const lenis = reduced ? null : new Lenis({ lerp: 0.11, wheelMultiplier: 0.9 });
-if (lenis) {
-  lenis.on('scroll', ScrollTrigger.update);
-  gsap.ticker.add((t) => lenis.raf(t * 1000));
-  gsap.ticker.lagSmoothing(0);
+// Lenis smooth scroll is destroyed on live reduced-motion or in-page pause, and recreated when motion resumes.
+let lenis: Lenis | null = null;
+const tickLenis = (t: number) => lenis?.raf(t * 1000);
+function syncLenis() {
+  if (reduced && lenis) {
+    gsap.ticker.remove(tickLenis);
+    lenis.destroy();
+    lenis = null;
+  } else if (!reduced && !lenis) {
+    lenis = new Lenis({ lerp: 0.11, wheelMultiplier: 0.9 });
+    lenis.on('scroll', ScrollTrigger.update);
+    gsap.ticker.add(tickLenis);
+    gsap.ticker.lagSmoothing(0);
+  }
+}
+syncLenis();
+
+const navHeader = $('[data-nav]');
+const navToggle = $<HTMLButtonElement>('[data-nav-toggle]');
+const closeNavMenu = () => {
+  if (!navHeader || !navToggle) return;
+  navHeader.classList.remove('nav-open');
+  navToggle.setAttribute('aria-expanded', 'false');
+};
+if (navHeader && navToggle) {
+  navToggle.addEventListener('click', () => {
+    const open = navHeader.classList.toggle('nav-open');
+    navToggle.setAttribute('aria-expanded', String(open));
+  });
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && navHeader.classList.contains('nav-open')) {
+        closeNavMenu();
+        navToggle.focus();
+      }
+    },
+    { signal: pageAbort.signal },
+  );
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (navHeader.classList.contains('nav-open') && e.target instanceof Node && !navHeader.contains(e.target)) {
+        closeNavMenu();
+      }
+    },
+    { signal: pageAbort.signal },
+  );
 }
 
 for (const a of $$<HTMLAnchorElement>('a[href^="#"]')) {
   a.addEventListener('click', (e) => {
     const href = a.getAttribute('href')!;
-    const target = $(href);
+    const target = byHash(href);
     if (!target) return;
     e.preventDefault();
+    closeNavMenu();
     if (window.location.hash !== href) history.pushState(null, '', href);
     if (lenis) lenis.scrollTo(target, reduced ? { immediate: true } : { duration: 1.6 });
     else target.scrollIntoView();
@@ -62,13 +126,17 @@ ScrollTrigger.create({
 });
 
 for (const link of $$<HTMLAnchorElement>('[data-nav-link]')) {
-  const section = $(link.getAttribute('href')!);
+  const section = byHash(link.getAttribute('href'));
   if (!section) continue;
   ScrollTrigger.create({
     trigger: section,
     start: 'top 50%',
     end: 'bottom 50%',
-    onToggle: (self) => link.classList.toggle('active', self.isActive),
+    onToggle: (self) => {
+      link.classList.toggle('active', self.isActive);
+      if (self.isActive) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    },
   });
 }
 
@@ -83,8 +151,20 @@ const revealer = new IntersectionObserver(
   { rootMargin: '0px 0px -12% 0px' },
 );
 $$('[data-reveal]').forEach((el) => revealer.observe(el));
+root.classList.add('reveal-ready');
+document.addEventListener(
+  'focusin',
+  (e) => {
+    const reveal = (e.target as Element | null)?.closest('[data-reveal]:not(.in)');
+    if (reveal) {
+      reveal.classList.add('in');
+      revealer.unobserve(reveal);
+    }
+  },
+  { signal: pageAbort.signal },
+);
 
-// With motion reduced the mark stands drawn (Footer.astro).
+// With motion reduced or paused, the mark stands drawn (Close.astro).
 const marks = $$<SVGPathElement>('[data-close] .mark path');
 let markTween: gsap.core.Tween | null = null;
 function syncMark() {
@@ -111,6 +191,7 @@ syncMark();
 function setupConsole() {
   const el = $('[data-console]');
   if (!el) return null;
+  root.classList.add('console-ready');
   const rows = $$('.row', el).map((row) => ({ row, t0: Number(row.dataset.t0), t1: Number(row.dataset.t1) }));
   const clock = $('[data-console-clock]', el);
   return (time: number) => {
@@ -118,7 +199,10 @@ function setupConsole() {
       row.classList.toggle('shown', time >= t0);
       row.classList.toggle('pending', time < t1);
     }
-    if (clock) clock.textContent = `t+${time.toFixed(1).padStart(4, '0')} s`;
+    if (clock) {
+      const next = `t+${time.toFixed(1).padStart(4, '0')} s`;
+      if (clock.textContent !== next) clock.textContent = next;
+    }
   };
 }
 const showRun = setupConsole();
@@ -126,7 +210,7 @@ const consoleLog = $('[data-console-log]');
 const runSection = $('[data-run]');
 let stopConsoleAlone: (() => void) | null = null;
 
-// Until the run plays, the console stands where the run opens — or finished under reduced motion, so it never snaps mid-scroll.
+// Until the run plays, the console stands where the run opens — or finished under reduced/paused motion, so it never snaps mid-scroll.
 const syncConsole = () => {
   if (consoleLog) {
     if (reduced) {
@@ -144,13 +228,37 @@ const syncConsole = () => {
 };
 syncConsole();
 
+function applyReduced() {
+  reduced = osReduced || userPaused;
+  root.classList.toggle('motion-paused', userPaused);
+  syncSvgs();
+  syncLenis();
+  syncMark();
+  syncConsole();
+  activeStage?.setReducedMotion(userPaused);
+  for (const fn of motionListeners) fn(reduced);
+}
+
+const motionToggle = $<HTMLButtonElement>('[data-motion-toggle]');
+const syncMotionToggle = () => {
+  if (!motionToggle) return;
+  motionToggle.setAttribute('aria-pressed', String(userPaused));
+  motionToggle.textContent = userPaused ? 'Resume motion' : 'Pause motion';
+};
+if (motionToggle) {
+  syncMotionToggle();
+  motionToggle.addEventListener('click', () => {
+    userPaused = !userPaused;
+    syncMotionToggle();
+    applyReduced();
+  });
+}
+
 motion.addEventListener(
   'change',
   (e) => {
-    reduced = e.matches;
-    syncSvgs();
-    syncMark();
-    syncConsole();
+    osReduced = e.matches;
+    applyReduced();
   },
   { signal: pageAbort.signal },
 );
@@ -208,12 +316,11 @@ function playConsoleAlone() {
       sync();
     },
   });
-  const ac = new AbortController();
-  motion.addEventListener('change', sync, { signal: ac.signal });
+  motionListeners.add(sync);
   sync();
   stopConsoleAlone = () => {
     stop();
-    ac.abort();
+    motionListeners.delete(sync);
     trigger.kill();
     stopConsoleAlone = null;
   };
@@ -222,6 +329,8 @@ function playConsoleAlone() {
 function setupDeck() {
   const deck = $('[data-deck]');
   if (!deck) return;
+  root.classList.add('deck-ready');
+  deck.setAttribute('aria-roledescription', 'carousel');
   const cards = $$('[data-card]', deck);
   const ticks = $$<HTMLButtonElement>('[data-tick]', deck);
   const toggle = $<HTMLButtonElement>('[data-deck-toggle]', deck);
@@ -230,7 +339,6 @@ function setupDeck() {
   // Apply APG Tabbed Carousel panel semantics once JS wires the tablist (keeping no-JS free of orphan tabpanels).
   cards.forEach((c, i) => {
     c.setAttribute('role', 'tabpanel');
-    c.setAttribute('aria-roledescription', 'slide');
     c.setAttribute('aria-labelledby', `kb-tab-${i}`);
     c.setAttribute('aria-hidden', String(i !== 0));
   });
@@ -287,7 +395,8 @@ function setupDeck() {
       const card = cards[index];
       const id = card.querySelector('.id')?.textContent?.trim() ?? '';
       const ins = card.querySelector('.ins')?.textContent?.trim() ?? '';
-      status.textContent = `${id}: ${ins}`;
+      const check = card.querySelector('.check')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+      status.textContent = check ? `${id}: ${ins} ${check}` : `${id}: ${ins}`;
     }
     left = dwell;
     go();
@@ -310,6 +419,7 @@ function setupDeck() {
       if (i !== index) show(i, true);
     });
     t.addEventListener('keydown', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       let target: number | null = null;
       if (e.key === 'ArrowRight') target = (i + 1) % ticks.length;
       else if (e.key === 'ArrowLeft') target = (i - 1 + ticks.length) % ticks.length;
@@ -331,14 +441,10 @@ function setupDeck() {
     if (e.target instanceof Element && e.target.matches(':focus-visible')) wait('user', true);
   });
   document.addEventListener('visibilitychange', () => wait('hidden', document.hidden), { signal: pageAbort.signal });
-  motion.addEventListener(
-    'change',
-    (e) => {
-      if (!e.matches) left = dwells[index] ?? DWELL;
-      wait('motion', e.matches);
-    },
-    { signal: pageAbort.signal },
-  );
+  motionListeners.add((isReduced) => {
+    if (!isReduced) left = dwells[index] ?? DWELL;
+    wait('motion', isReduced);
+  });
   ScrollTrigger.create({
     trigger: deck,
     start: 'top 80%',
@@ -372,12 +478,20 @@ async function setupStage() {
   try {
     const { Stage } = await import('./stage');
     stage = new Stage(canvas);
+    activeStage = stage;
+    if (userPaused) stage.setReducedMotion(true);
     await stage.load('tk1', (share) => {
       if (pct) pct.textContent = `${Math.round(share * 100)}%`;
       if (fill) fill.style.transform = `scaleX(${share})`;
     });
   } catch (error) {
-    stage?.dispose();
+    try {
+      stage?.dispose();
+    } catch {
+      // ignore teardown errors during fallback
+    }
+    activeStage = null;
+    if (pageAbort.signal.aborted) return;
     console.error(error);
     root.classList.add('no-webgl');
     playConsoleAlone();

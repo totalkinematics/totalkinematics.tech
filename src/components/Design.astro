@@ -8,10 +8,10 @@ interface Props {
 const { design } = Astro.props;
 ---
 
-<article class="screen design" id={design.id} data-stage data-model={design.id} data-shot={design.id}>
+<article class="screen design" id={design.id} aria-labelledby={`${design.id}-name`} data-stage data-model={design.id} data-shot={design.id}>
   <div class="wrap">
     <div class="card">
-      <h2 class="name">{design.name}</h2>
+      <h2 class="name" id={`${design.id}-name`}>{design.name}</h2>
       <p class="what">{design.what}</p>
       <dl class="facts mono">
         {
@@ -28,6 +28,15 @@ const { design } = Astro.props;
 </article>
 
 <style>
+  .design .card {
+    padding: 20px 24px;
+    margin-inline: -16px;
+    border-radius: 6px;
+    background: rgb(11 11 12 / 0.92);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+
   .name {
     font-family: var(--serif);
     font-weight: 400;
@@ -42,5 +51,16 @@ const { design } = Astro.props;
     margin: clamp(24px, 3vw, 40px) 0 clamp(24px, 3vw, 36px);
     font-size: clamp(17px, 1.35vw, 20px);
     color: var(--ink-2);
+  }
+
+  @media (max-width: 900px) {
+    .design .card {
+      margin-inline: 0;
+      padding: 56px 0 32px;
+      border-radius: 0;
+      background: linear-gradient(to top, var(--bg) 80%, rgb(11 11 12 / 0));
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
   }
 </style>

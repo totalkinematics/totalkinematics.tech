@@ -1,8 +1,7 @@
-@import '@fontsource-variable/hubot-sans/standard.css';
-@import '@fontsource/instrument-serif/400.css';
-@import '@fontsource/instrument-serif/400-italic.css';
-@import '@fontsource/ibm-plex-mono/400.css';
-@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource-variable/hubot-sans/wght.css';
+@import '@fontsource/instrument-serif/latin-400.css';
+@import '@fontsource/instrument-serif/latin-400-italic.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
 
 :root {
   --bg: #0b0b0c;
@@ -39,6 +38,7 @@ html {
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  scroll-padding-top: calc(72px + env(safe-area-inset-top) + 24px);
 }
 
 html.lenis,
@@ -107,15 +107,34 @@ button {
 }
 
 :focus-visible {
-  outline: 1px solid var(--signal);
+  outline: 2px solid var(--signal);
   outline-offset: 3px;
+}
+
+:is(a, button, summary, [tabindex]) {
+  scroll-margin-top: calc(72px + env(safe-area-inset-top) + 48px);
+}
+
+.skip {
+  position: fixed;
+  top: -100%;
+  left: max(var(--gutter), env(safe-area-inset-left));
+  z-index: 60;
+  padding: 10px 16px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--signal);
+}
+
+.skip:focus-visible {
+  top: max(14px, env(safe-area-inset-top));
 }
 
 .wrap {
   width: 100%;
   max-width: var(--max);
   margin-inline: auto;
-  padding-inline: var(--gutter);
+  padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right));
 }
 
 .mono {
@@ -226,33 +245,66 @@ button {
     width: 100%;
     max-width: none;
     padding: 56px 0 32px;
-    background: linear-gradient(to top, var(--bg) 62%, rgb(11 11 12 / 0));
+    background: linear-gradient(to top, var(--bg) 80%, rgb(11 11 12 / 0));
   }
 }
 
-[data-reveal] {
+@media (max-height: 440px) {
+  .screen {
+    min-height: auto;
+  }
+
+  .screen > .wrap {
+    position: relative;
+    height: auto;
+    min-height: 100svh;
+    align-items: flex-start;
+    padding-top: 84px;
+    padding-bottom: 32px;
+  }
+}
+
+/* Progressive enhancement: only hide reveal targets once main.ts mounts its IntersectionObserver. */
+.reveal-ready [data-reveal]:not(.in) {
   opacity: 0;
   transform: translate3d(0, 24px, 0);
+}
+
+.reveal-ready [data-reveal] {
   transition:
     opacity 1s var(--ease),
     transform 1.2s var(--ease);
   transition-delay: calc(var(--d, 0) * 80ms);
 }
 
-[data-reveal].in {
+[data-reveal].in,
+.no-js [data-reveal],
+.motion-paused [data-reveal],
+.motion-paused [data-reveal]:not(.in) {
   opacity: 1;
   transform: none;
 }
 
-.no-js [data-reveal] {
-  opacity: 1;
-  transform: none;
+.motion-paused [data-reveal] {
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-reveal] {
+  [data-reveal],
+  .reveal-ready [data-reveal],
+  .reveal-ready [data-reveal]:not(.in) {
     opacity: 1;
     transform: none;
     transition: none;
+  }
+}
+
+@media print {
+  [data-reveal],
+  .reveal-ready [data-reveal],
+  .reveal-ready [data-reveal]:not(.in) {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
   }
 }

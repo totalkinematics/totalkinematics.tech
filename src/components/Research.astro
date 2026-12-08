@@ -16,10 +16,10 @@ const ys = orbit.map((p) => p[1]).join(';');
     <header class="mast">
       <h2 class="h2" data-reveal>Research</h2>
       <p class="lede" data-reveal style="--d: 1">
-        Creating extensible, highly applicable robotic platforms to push the frontier of physical AI.
+        Open-architecture robotics hardware, control software, and simulation benchmarks.
       </p>
     </header>
-    <ol class="list">
+    <ul class="list" role="list">
       {
         areas.map((a, i) => (
           <li data-reveal style={`--d: ${i}`}>
@@ -61,7 +61,7 @@ const ys = orbit.map((p) => p[1]).join(';');
           </li>
         ))
       }
-    </ol>
+    </ul>
   </div>
 </section>
 
@@ -120,8 +120,7 @@ const ys = orbit.map((p) => p[1]).join(';');
     stroke-linejoin: round;
   }
 
-  .art circle,
-  .art rect {
+  .art circle {
     fill: var(--bg);
   }
 
@@ -221,6 +220,18 @@ const ys = orbit.map((p) => p[1]).join(';');
     .art {
       margin-bottom: 32px;
     }
+  }
+
+  :global(.motion-paused) .art * {
+    animation: none !important;
+  }
+
+  :global(.motion-paused) .quantum .orbit-live {
+    display: none;
+  }
+
+  :global(.motion-paused) .quantum .orbit-still {
+    display: inline;
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -1,7 +1,7 @@
 ---
 const steps = [
-  { name: 'tk1', what: 'Modular humanoid on off-the-shelf actuators', when: 'Now' },
-  { name: 'tk2', what: 'Bespoke platform. Significantly more agile, more robust, and acrobatic.', when: 'Next' },
+  { name: 'tk1', what: 'Modular humanoid on off-the-shelf actuators (CAD and simulation).', when: 'Now' },
+  { name: 'tk2', what: 'Bespoke platform. More agile, robust, and acrobatic.', when: 'Next' },
 ];
 ---
 
@@ -9,12 +9,14 @@ const steps = [
   <div class="wrap">
     <h2 class="statement" data-reveal>Walking<br /><em>before soaring.</em></h2>
     <p class="lede" data-reveal style="--d: 1">
-      We're landing tk1 first, a modular humanoid on off-the-shelf actuators. Then we pivot to a bespoke platform.
+      We're designing and simulating tk1 first—a modular humanoid on off-the-shelf actuators—before pivoting to a bespoke
+      platform. All models, walks, and benchmark traces shown here are CAD and physics simulations; physical hardware is
+      not yet built.
     </p>
 
     <div class="path" data-reveal style="--d: 2">
       <span class="rail" aria-hidden="true"><span class="runner"></span></span>
-      <ol>
+      <ol role="list">
         {
           steps.map((s) => (
             <li>
@@ -175,9 +177,23 @@ const steps = [
     }
   }
 
+  :global(.motion-paused) .runner {
+    animation: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .runner {
       animation: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .rail {
+      border-top: 1px solid CanvasText;
+    }
+
+    li:first-of-type .dot {
+      border: 4px solid Highlight;
     }
   }
 </style>

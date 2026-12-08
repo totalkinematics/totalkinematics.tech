@@ -9,39 +9,40 @@ const rows = scene.rows as Row[];
 const task = rows.find((r): r is UserRow => r.kind === 'user')?.text ?? scene.instruction;
 const calls = rows.filter((r): r is CallRow => r.kind === 'call');
 // The robot is at the table when its last walk ends. The run's screen opens there, the walk already behind it.
-const atTable = Math.max(...calls.map((r) => (r.tool === 'walk_to' ? r.t1 : 0)));
+const atTable = Math.max(0, ...calls.map((r) => (r.tool === 'walk_to' ? r.t1 : 0)));
 const finalClock = `t+${scene.duration.toFixed(1).padStart(4, '0')} s`;
 ---
 
 <section class="intel screen" id="intelligence" data-stage data-shot="run" data-run={scene.duration} data-from={atTable}>
   <div class="wrap">
     <div class="card">
-      <h2 class="h2" data-reveal>Frontier models see through its cameras and act through its tools.</h2>
+      <h2 class="h2" data-reveal>In simulation, frontier models see through its cameras and act through its tools.</h2>
 
       <div class="console" data-console data-reveal style="--d: 1">
         <header class="bar mono">
-          <span class="lights"><i></i><i></i><i></i></span>
-          <span>tk1 · mcp</span>
+          <span>tk1 · mcp · simulated</span>
           <span class="clock tnum" data-console-clock>{finalClock}</span>
         </header>
         <p class="task" data-console-task>
           <span class="who">task</span>
           <span class="text">{task}</span>
         </p>
-        <ol class="log mono" role="region" aria-label="Tool call log" tabindex="0" data-console-log>
-          {
-            calls.map((line) => (
-              <li class="row call" data-t0={line.t0} data-t1={line.t1}>
-                <p class="call">
-                  <span class="fn">{line.tool}</span>
-                  <span class="args">({line.args})</span>
-                  <span class="spin" aria-hidden="true" />
-                </p>
-                <p class="res">{line.result}</p>
-              </li>
-            ))
-          }
-        </ol>
+        <div class="log mono" role="region" aria-label="Tool call log" tabindex="0" data-console-log>
+          <ol class="log-list" role="list">
+            {
+              calls.map((line) => (
+                <li class="row call" data-t0={line.t0} data-t1={line.t1}>
+                  <p class="call">
+                    <span class="fn">{line.tool}</span>
+                    <span class="args">({line.args})</span>
+                    <span class="spin" aria-hidden="true" />
+                  </p>
+                  <p class="res">{line.result}</p>
+                </li>
+              ))
+            }
+          </ol>
+        </div>
       </div>
     </div>
   </div>
@@ -67,7 +68,8 @@ const finalClock = `t+${scene.duration.toFixed(1).padStart(4, '0')} s`;
 
   .console {
     border: 1px solid var(--line);
-    background: rgb(17 17 19 / 0.86);
+    background: rgb(17 17 19 / 0.94);
+    -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     border-radius: 6px;
     overflow: hidden;
@@ -75,32 +77,19 @@ const finalClock = `t+${scene.duration.toFixed(1).padStart(4, '0')} s`;
   }
 
   .bar {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     height: 40px;
     padding: 0 14px;
     border-bottom: 1px solid var(--line);
-    color: var(--ink-3);
+    color: var(--ink-2);
     font-size: 10px;
   }
 
   .clock {
-    justify-self: end;
     color: var(--ink-2);
-  }
-
-  .lights {
-    display: flex;
-    gap: 6px;
-  }
-
-  .lights i {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--ink-4);
-    opacity: 0.6;
   }
 
   .task {
@@ -123,6 +112,7 @@ const finalClock = `t+${scene.duration.toFixed(1).padStart(4, '0')} s`;
     justify-content: flex-end;
     height: clamp(160px, calc(100svh - 330px), 324px);
     overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%);
     mask-image: linear-gradient(to bottom, transparent, #000 22%);
     padding: 0 22px 22px;
     text-transform: none;
@@ -131,8 +121,13 @@ const finalClock = `t+${scene.duration.toFixed(1).padStart(4, '0')} s`;
     line-height: 1.55;
   }
 
+  .log-list {
+    display: flex;
+    flex-direction: column;
+  }
+
   .log:focus-visible {
-    outline: 1px solid var(--signal);
+    outline: 2px solid var(--signal);
     outline-offset: -2px;
   }
 
@@ -140,11 +135,11 @@ const finalClock = `t+${scene.duration.toFixed(1).padStart(4, '0')} s`;
     padding: 5px 0;
   }
 
-  :global(.js) .row {
+  :global(.console-ready) .row {
     display: none;
   }
 
-  :global(.js) .row.shown {
+  :global(.console-ready) .row.shown {
     display: block;
     animation: appear 0.45s var(--ease);
   }
@@ -199,19 +194,19 @@ const finalClock = `t+${scene.duration.toFixed(1).padStart(4, '0')} s`;
   }
 
   .res {
-    color: var(--ink-3);
+    color: var(--ink-2);
     padding-left: 14px;
     position: relative;
   }
 
   .res::before {
-    content: '↳';
+    content: '>';
     position: absolute;
     left: 0;
     color: var(--ink-3);
   }
 
-  :global(.js) .row.pending .res {
+  :global(.console-ready) .row.pending .res {
     visibility: hidden;
   }
 
@@ -262,10 +257,13 @@ const finalClock = `t+${scene.duration.toFixed(1).padStart(4, '0')} s`;
     }
   }
 
-  :global(.no-js) .log {
+  :global(html:not(.console-ready)) .log,
+  :global(.no-js) .log,
+  :global(.motion-paused) .log {
     justify-content: flex-start;
     overflow-y: auto;
     overscroll-behavior: contain;
+    -webkit-mask-image: none;
     mask-image: none;
     padding-top: 12px;
     scrollbar-gutter: stable;
@@ -273,11 +271,17 @@ const finalClock = `t+${scene.duration.toFixed(1).padStart(4, '0')} s`;
     scrollbar-color: var(--line-2) transparent;
   }
 
+  :global(.motion-paused) .row.shown,
+  :global(.motion-paused) .spin {
+    animation: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .log {
       justify-content: flex-start;
       overflow-y: auto;
       overscroll-behavior: contain;
+      -webkit-mask-image: none;
       mask-image: none;
       padding-top: 12px;
       scrollbar-gutter: stable;
@@ -285,7 +289,7 @@ const finalClock = `t+${scene.duration.toFixed(1).padStart(4, '0')} s`;
       scrollbar-color: var(--line-2) transparent;
     }
 
-    :global(.js) .row.shown,
+    :global(.console-ready) .row.shown,
     .spin {
       animation: none;
     }

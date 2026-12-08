@@ -7,10 +7,11 @@ import Design from '../components/Design.astro';
 import Intelligence from '../components/Intelligence.astro';
 import KineBench from '../components/KineBench.astro';
 import Research from '../components/Research.astro';
+import Close from '../components/Close.astro';
 import Footer from '../components/Footer.astro';
 import { designs } from '../data/site';
 // The two faces the first screen is set in, fetched alongside the stylesheet that names them.
-import sans from '@fontsource-variable/hubot-sans/files/hubot-sans-latin-standard-normal.woff2?url';
+import sans from '@fontsource-variable/hubot-sans/files/hubot-sans-latin-wght-normal.woff2?url';
 import serif from '@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2?url';
 
 const [tk1, ...others] = designs;
@@ -22,13 +23,17 @@ const [tk1, ...others] = designs;
     <link rel="preload" href={serif} as="font" type="font/woff2" crossorigin="anonymous" />
     {
       ['model.json', 'motion.json', 'model.bin.gz', 'motion.bin.gz'].map((file) => (
-        <link rel="preload" href={`/tk1/${file}`} as="fetch" crossorigin="anonymous" />
+        <link rel="preload" href={`/tk1/${file}`} as="fetch" crossorigin="anonymous" fetchpriority="low" />
       ))
     }
+    <script>
+      import '../scripts/main';
+    </script>
   </Fragment>
+  <a class="skip mono" href="#main">Skip to main content</a>
   <canvas class="stage" data-stage-canvas aria-hidden="true"></canvas>
   <Nav />
-  <main>
+  <main id="main">
     <Hero />
     <Mission />
     <Design design={tk1} />
@@ -36,13 +41,10 @@ const [tk1, ...others] = designs;
     <KineBench />
     {others.map((design) => <Design design={design} />)}
     <Research />
+    <Close />
   </main>
   <Footer />
 </Layout>
-
-<script>
-  import '../scripts/main';
-</script>
 
 <style>
   .stage {
@@ -60,10 +62,13 @@ const [tk1, ...others] = designs;
   }
 
   main,
-  :global(footer),
-  :global(.close) {
+  :global(footer) {
     position: relative;
     z-index: 1;
+  }
+
+  :global(.motion-paused) .stage {
+    transition: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

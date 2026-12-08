@@ -1,15 +1,8 @@
 ---
 import Lockup from './Lockup.astro';
 
-const year = new Date().getFullYear();
+const year = 2026;
 ---
-
-<section class="close solid" data-close>
-  <div class="wrap inner">
-    <Lockup variant="mark" class="mark" stroke={14} />
-    <p class="motto serif">Totally tubular.</p>
-  </div>
-</section>
 
 <footer class="foot solid">
   <div class="wrap row mono">
@@ -20,53 +13,17 @@ const year = new Date().getFullYear();
 </footer>
 
 <style>
-  .close {
-    border-top: 1px solid var(--line);
-    padding-block: clamp(140px, 20vw, 280px);
-  }
-
-  .inner {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 44px;
-  }
-
-  .inner :global(.mark) {
-    width: clamp(96px, 11vw, 160px);
-    height: auto;
-    color: var(--ink);
-    overflow: visible;
-  }
-
-  :global(.js) .inner :global(.mark path) {
-    stroke-dasharray: 1;
-    stroke-dashoffset: var(--draw, 1);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    :global(.js) .inner :global(.mark path) {
-      stroke-dashoffset: 0;
-    }
-  }
-
-  .motto {
-    font-style: italic;
-    font-size: clamp(36px, 4.4vw, 64px);
-    letter-spacing: -0.015em;
-    color: var(--ink);
-  }
-
   .foot {
     border-top: 1px solid var(--line);
   }
 
   .row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 24px;
-    height: 72px;
-    padding-bottom: env(safe-area-inset-bottom);
+    gap: 8px 24px;
+    min-height: calc(72px + env(safe-area-inset-bottom));
+    padding-block: 16px calc(16px + env(safe-area-inset-bottom));
     text-transform: none;
     letter-spacing: 0.02em;
     font-size: 11.5px;
@@ -78,6 +35,11 @@ const year = new Date().getFullYear();
     width: auto;
     color: var(--ink);
     margin-right: auto;
+    flex-shrink: 0;
+  }
+
+  .yr {
+    white-space: nowrap;
   }
 
   .by a {
@@ -89,5 +51,21 @@ const year = new Date().getFullYear();
 
   .by a:hover {
     color: var(--signal);
+  }
+
+  @media (max-width: 480px) {
+    .row {
+      gap: 10px 16px;
+    }
+  }
+
+  :global(.motion-paused) .by a {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .by a {
+      transition: none;
+    }
   }
 </style>

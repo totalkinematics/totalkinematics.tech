@@ -124,7 +124,7 @@
   .scroll {
     position: absolute;
     inset-inline: 0;
-    bottom: 28px;
+    bottom: max(28px, env(safe-area-inset-bottom));
     z-index: 1;
     display: block;
     width: max-content;
@@ -181,6 +181,41 @@
     .hero {
       padding-top: 52svh;
     }
+
+    .loader {
+      top: 26svh;
+      left: 50%;
+      right: auto;
+      transform: translateX(-50%);
+    }
+  }
+
+  :global(.motion-paused) [data-hero-in],
+  :global(.motion-paused) .word[data-hero-in] {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  :global(.motion-paused) .tick {
+    background: var(--ink-3);
+  }
+
+  :global(.motion-paused) .tick::after {
+    animation: none;
+    top: 0;
+    height: 100%;
+  }
+
+  :global(.motion-paused) .loader {
+    transition: none;
+  }
+
+  :global(.motion-paused) .drag,
+  :global(.motion-paused.dragging) .drag {
+    display: none;
+    cursor: default;
+    pointer-events: none;
   }
 
   /* Matches Stage's live REDUCED_MOTION query (src/scripts/stage.ts). */
@@ -211,6 +246,12 @@
       display: none;
       cursor: default;
       pointer-events: none;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .tick {
+      border-left: 2px solid LinkText;
     }
   }
 </style>

@@ -1,0 +1,53 @@
+---
+import Lockup from './Lockup.astro';
+---
+
+<section class="close solid" data-close aria-label="Closing mark">
+  <div class="wrap inner">
+    <Lockup variant="mark" class="mark" stroke={14} />
+    <p class="motto serif">Totally tubular.</p>
+  </div>
+</section>
+
+<style>
+  .close {
+    border-top: 1px solid var(--line);
+    padding-block: clamp(140px, 20vw, 280px);
+  }
+
+  .inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 44px;
+  }
+
+  .inner :global(.mark) {
+    width: clamp(96px, 11vw, 160px);
+    height: auto;
+    color: var(--ink);
+    overflow: visible;
+  }
+
+  :global(.reveal-ready) .inner :global(.mark path) {
+    stroke-dasharray: 1;
+    stroke-dashoffset: var(--draw, 1);
+  }
+
+  :global(.motion-paused) .inner :global(.mark path) {
+    stroke-dashoffset: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.reveal-ready) .inner :global(.mark path) {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  .motto {
+    font-style: italic;
+    font-size: clamp(36px, 4.4vw, 64px);
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+</style>

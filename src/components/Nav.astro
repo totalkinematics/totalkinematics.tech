@@ -17,19 +17,38 @@ const links = [
     <a href="#top" class="brand" aria-label="Total Kinematics, back to top">
       <Lockup class="lockup" stroke={22} decorative />
     </a>
-    <nav aria-label="Sections">
-      <ul>
-        {
-          links.map((l) => (
-            <li>
-              <a href={l.href} data-nav-link>
-                {l.label}
-              </a>
-            </li>
-          ))
-        }
-      </ul>
-    </nav>
+    <div class="controls">
+      <nav aria-label="Sections" id="nav-links" data-nav-panel>
+        <ul role="list">
+          {
+            links.map((l) => (
+              <li>
+                <a href={l.href} data-nav-link>
+                  {l.label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+      <button
+        type="button"
+        class="motion-toggle mono"
+        data-motion-toggle
+        aria-pressed="false"
+      >
+        Pause motion
+      </button>
+      <button
+        type="button"
+        class="menu-toggle mono"
+        data-nav-toggle
+        aria-expanded="false"
+        aria-controls="nav-links"
+      >
+        Sections
+      </button>
+    </div>
   </div>
 </header>
 
@@ -38,20 +57,23 @@ const links = [
     position: fixed;
     inset: 0 0 auto;
     z-index: 40;
+    padding-top: env(safe-area-inset-top);
     pointer-events: none;
-    transition: transform 0.6s var(--ease);
   }
 
   .nav::before {
     content: '';
     position: absolute;
     inset: 0 0 -40px;
-    background: linear-gradient(to bottom, rgb(11 11 12 / 0.9), rgb(11 11 12 / 0));
+    background: linear-gradient(to bottom, rgb(11 11 12 / 0.92) 55%, rgb(11 11 12 / 0));
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
     opacity: 0;
     transition: opacity 0.5s var(--ease);
   }
 
-  :global(.scrolled) .nav::before {
+  :global(.scrolled) .nav::before,
+  .nav:global(.nav-open)::before {
     opacity: 1;
   }
 
@@ -60,12 +82,15 @@ const links = [
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 72px;
-    gap: 24px;
+    min-height: 72px;
+    gap: 16px;
   }
 
   .brand,
-  nav {
+  .controls,
+  nav,
+  .motion-toggle,
+  .menu-toggle {
     pointer-events: auto;
   }
 
@@ -73,27 +98,192 @@ const links = [
     height: 26px;
     width: auto;
     color: var(--ink);
+    transition: color 0.2s var(--ease);
+  }
+
+  .brand:hover :global(.lockup) {
+    color: var(--signal);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: clamp(12px, 2vw, 28px);
   }
 
   ul {
     display: flex;
-    gap: clamp(18px, 2.6vw, 40px);
+    gap: clamp(16px, 2.2vw, 32px);
   }
 
   nav a {
+    display: inline-block;
+    padding-block: 10px;
     font-size: 13px;
     color: var(--ink-3);
     transition: color 0.3s;
   }
 
   nav a:hover,
-  nav a.active {
+  nav a.active,
+  nav a[aria-current='location'] {
     color: var(--ink);
   }
 
+  nav a[aria-current='location'] {
+    text-decoration: underline;
+    text-underline-offset: 6px;
+    text-decoration-color: var(--signal);
+  }
+
+  .motion-toggle,
+  .menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid #6b6964;
+    background: rgb(11 11 12 / 0.88);
+    color: var(--ink-2);
+    font-size: 11px;
+    white-space: nowrap;
+    transition:
+      color 0.2s var(--ease),
+      border-color 0.2s var(--ease),
+      background-color 0.2s var(--ease);
+  }
+
+  .motion-toggle:hover,
+  .menu-toggle:hover {
+    color: var(--ink);
+    border-color: var(--ink-2);
+  }
+
+  .motion-toggle[aria-pressed='true'],
+  .menu-toggle[aria-expanded='true'] {
+    color: var(--ink);
+    border-color: var(--signal);
+    background: var(--signal-dim);
+  }
+
+  .menu-toggle {
+    display: none;
+  }
+
+  :global(.no-js) .motion-toggle,
+  :global(.no-js) .menu-toggle {
+    display: none;
+  }
+
   @media (max-width: 960px) {
+    .menu-toggle {
+      display: inline-flex;
+      min-height: 44px;
+    }
+
+    .motion-toggle {
+      min-height: 44px;
+    }
+
     nav {
       display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      padding: 12px max(var(--gutter), env(safe-area-inset-left)) 20px max(var(--gutter), env(safe-area-inset-right));
+      background: rgb(11 11 12 / 0.96);
+      -webkit-backdrop-filter: blur(10px);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .nav:global(.nav-open) nav {
+      display: block;
+    }
+
+    ul {
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    nav a {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      padding-block: 0;
+      font-size: 15px;
+      color: var(--ink-2);
+    }
+
+    :global(.no-js) .bar {
+      flex-wrap: wrap;
+      padding-block: 10px;
+    }
+
+    :global(.no-js) .controls {
+      width: 100%;
+    }
+
+    :global(.no-js) nav {
+      display: block;
+      position: static;
+      width: 100%;
+      padding: 0;
+      background: transparent;
+      border-bottom: 0;
+      overflow-x: auto;
+    }
+
+    :global(.no-js) ul {
+      flex-direction: row;
+      flex-wrap: nowrap;
+      gap: 16px;
+    }
+
+    :global(.no-js) nav a {
+      min-height: 36px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .brand :global(.lockup) {
+      height: 20px;
+    }
+
+    .controls {
+      gap: 8px;
+    }
+
+    .motion-toggle,
+    .menu-toggle {
+      padding: 0 8px;
+      font-size: 10.5px;
+    }
+  }
+
+  :global(.motion-paused) .nav::before,
+  :global(.motion-paused) .brand :global(.lockup),
+  :global(.motion-paused) nav a,
+  :global(.motion-paused) .motion-toggle,
+  :global(.motion-paused) .menu-toggle {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .motion-toggle {
+      display: none;
+    }
+
+    .nav::before,
+    .brand :global(.lockup),
+    nav a,
+    .motion-toggle,
+    .menu-toggle {
+      transition: none;
     }
   }
 </style>

@@ -21,7 +21,7 @@ const steps = [
       </p>
     </header>
 
-    <ol class="steps">
+    <ol class="steps" role="list">
       {
         steps.map((s, i) => (
           <li data-reveal style={`--d: ${i}`}>
@@ -36,7 +36,6 @@ const steps = [
     <figure
       class="deck waiting"
       role="region"
-      aria-roledescription="carousel"
       aria-label="KineBench benchmark tasks"
       data-deck
       data-reveal
@@ -72,7 +71,7 @@ const steps = [
           ))
         }
       </div>
-      <p class="sr-only" aria-live="polite" data-deck-status />
+      <p class="sr-only" aria-live="polite" aria-atomic="true" data-deck-status />
       <div class="ticks" role="tablist" aria-label="Tasks">
         {
           tasks.map((t, i) => (
@@ -160,7 +159,7 @@ const steps = [
 
   .deck {
     margin-top: clamp(72px, 9vw, 128px);
-    border: 1px solid var(--line);
+    border: 1px solid #6b6964;
     background: var(--bg-2);
     padding: clamp(28px, 4vw, 56px);
   }
@@ -179,7 +178,7 @@ const steps = [
     min-width: 88px;
     min-height: 44px;
     padding: 0 14px;
-    border: 1px solid var(--line);
+    border: 1px solid #6b6964;
     color: var(--ink-3);
     font-size: 10px;
     transition:
@@ -214,15 +213,20 @@ const steps = [
 
   :global(.no-js) .deck-bar,
   :global(.no-js) .deck-toggle,
-  :global(.no-js) .ticks {
+  :global(.no-js) .ticks,
+  :global(html:not(.deck-ready)) .deck-bar,
+  :global(html:not(.deck-ready)) .deck-toggle,
+  :global(html:not(.deck-ready)) .ticks {
     display: none;
   }
 
+  :global(html:not(.deck-ready)) .cards,
   :global(.no-js) .cards {
     min-height: 0;
     gap: 32px;
   }
 
+  :global(html:not(.deck-ready)) .card,
   :global(.no-js) .card {
     grid-area: auto;
     opacity: 1;
@@ -234,6 +238,7 @@ const steps = [
     border-bottom: 1px solid var(--line);
   }
 
+  :global(html:not(.deck-ready)) .card:last-child,
   :global(.no-js) .card:last-child {
     padding-bottom: 0;
     border-bottom: 0;
@@ -260,7 +265,7 @@ const steps = [
     pointer-events: none;
   }
 
-  :global(.js) .card:first-child:not([aria-hidden]),
+  :global(.deck-ready) .card:first-child:not([aria-hidden]),
   .card[aria-hidden='false'] {
     opacity: 1;
     visibility: visible;
@@ -371,6 +376,17 @@ const steps = [
     }
   }
 
+  :global(.motion-paused) .card,
+  :global(.motion-paused) .card[aria-hidden='false'] {
+    transition: none;
+    transform: none;
+  }
+
+  :global(.motion-paused) .ticks button[aria-selected='true'] span::after {
+    animation: none;
+    transform: scaleX(1);
+  }
+
   /* Matches main.ts's live prefers-reduced-motion query: the deck does not turn by itself and the bar shows which task is up. */
   @media (prefers-reduced-motion: reduce) {
     .deck-bar,
@@ -387,6 +403,16 @@ const steps = [
     .ticks button[aria-selected='true'] span::after {
       animation: none;
       transform: scaleX(1);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .ticks span {
+      border-top: 2px solid ButtonText;
+    }
+
+    .ticks button[aria-selected='true'] span {
+      border-top: 4px solid Highlight;
     }
   }
 

@@ -371,6 +371,7 @@ export class Stage {
   private loading = new Map<string, Promise<void>>();
   private current: Model | null = null;
   private run: Run | null = null;
+  private runTarget: [number, number, number] | null = null;
   private runLoading: Promise<void> | null = null;
   private runFrom: number | null = null;
   /** How far the reader has scrolled into the run's screen, 0 to 1. */
@@ -404,8 +405,10 @@ export class Stage {
   private dragSurfaces = new WeakSet<HTMLElement>();
   // Updated from MediaQueryListEvent.matches without polling `.matches` on the listened MQLs:
   // reading `.matches` on a listened MQL before BeginMainFrame swallows Blink's `change` event.
+  private osReduced = this.motion.matches;
+  private userReduced = false;
   narrow = this.phone.matches;
-  reducedMotion = this.motion.matches;
+  reducedMotion = this.osReduced;
   /** With motion reduced nothing moves between changes, so the stage draws only this many frames after each one. Two
    * settle it: the floor follows the camera's target a frame late. */
   private frames = 3;
@@ -444,14 +447,8 @@ export class Stage {
     this.motion.addEventListener(
       'change',
       (e) => {
-        this.reducedMotion = e.matches;
-        if (this.reducedMotion) {
-          this.releaseDrag();
-          this.drag.azimuth = 0;
-        } else if (this.run && this.run.time >= this.run.duration) {
-          this.run.time = this.run.from;
-        }
-        this.invalidate();
+        this.osReduced = e.matches;
+        this.applyReducedMotion();
       },
       { signal },
     );
@@ -475,6 +472,24 @@ export class Stage {
       { signal },
     );
     for (const event of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(event, this.releaseDrag, { signal });
+  }
+
+  setReducedMotion(on: boolean) {
+    this.userReduced = on;
+    this.applyReducedMotion();
+  }
+
+  private applyReducedMotion() {
+    const next = this.osReduced || this.userReduced;
+    if (next === this.reducedMotion) return;
+    this.reducedMotion = next;
+    if (this.reducedMotion) {
+      this.releaseDrag();
+      this.drag.azimuth = 0;
+    } else if (this.run && this.run.time >= this.run.duration) {
+      this.run.time = this.run.from;
+    }
+    this.invalidate();
   }
 
   enableDrag(surface: HTMLElement) {
@@ -558,8 +573,10 @@ export class Stage {
       const model = new Model(manifest, geometry, clip, motion);
       this.models.set(name, model);
       this.scene.add(model.root);
-      if (this.shot.model === name) this.show(model);
-      this.invalidate();
+      if (this.shot.model === name) {
+        this.show(model);
+        this.invalidate();
+      }
     } catch (error) {
       cancel();
       throw error;
@@ -590,13 +607,13 @@ export class Stage {
       ]);
       if (this.disposed) return;
       const run = new Run(data, buffer, this.models.get('tk1')!.nodes(data.links), from);
-      SHOTS.run.target = run.target;
+      this.runTarget = run.target;
       this.scene.add(run.root);
       this.run = run;
       this.runLoading = null;
       this.sizePoints();
       this.onRunLoaded();
-      this.invalidate();
+      if (this.shot.run) this.invalidate();
     } catch (error) {
       cancel();
       throw error;
@@ -607,8 +624,9 @@ export class Stage {
 
   /** Say how far the reader has scrolled into the run's screen: 0 as it comes into view, 1 once it is in place. */
   arrive(share: number) {
+    if (share === this.arrival) return;
     this.arrival = share;
-    this.invalidate();
+    if (this.shot.run) this.invalidate();
   }
 
   /** Jump the recorded run to a time, in seconds, with the table up. The screenshot script uses it. */
@@ -674,7 +692,7 @@ export class Stage {
   /** Aim the camera. Between two shots of a model it glides. To another model it cuts. */
   setShot(name: string) {
     const shot = SHOTS[name];
-    if (!shot) return;
+    if (!shot || shot === this.shot) return;
     const cut = shot.model !== this.shot.model;
     this.shot = shot;
     this.swung = 0;
@@ -712,10 +730,11 @@ export class Stage {
   private get goal(): Shot {
     const to = this.shot;
     if (!to.run) return to;
+    const target = this.runTarget ?? to.target;
     const from = SHOTS[to.model];
     const share = this.reducedMotion ? Number(this.arrival >= LINE[this.narrow ? 'narrow' : 'wide']) : THREE.MathUtils.smootherstep(this.arrival, 0, 1);
     const mix = (a: number, b: number) => a + (b - a) * share;
-    const goal = { ...to, target: to.target.map((v, i) => mix(from.target[i], v)) as Shot['target'] };
+    const goal = { ...to, target: target.map((v, i) => mix(from.target[i], v)) as Shot['target'] };
     for (const key of GLIDES) goal[key] = mix(from[key], to[key]);
     return goal;
   }

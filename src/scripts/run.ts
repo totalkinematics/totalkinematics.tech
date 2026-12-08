@@ -108,6 +108,7 @@ export class Run {
     this.motion = new Float32Array(buffer, data.motion[0], data.motion[1]);
     this.rate = runRate(data.duration - from);
     this.base = data.links.indexOf('base');
+    if (this.base < 0) throw new Error('scene.json is missing required "base" link');
     const stride = data.links.length * 7;
     const table = Math.min(Math.round(from * data.fps), data.frames - 1) * stride + this.base * 7;
     const [x, y] = [this.motion[table], this.motion[table + 1]];
@@ -189,8 +190,8 @@ export class Run {
       mark.quaternion.copy(node.quaternion);
       this.world.add(mark);
     }
-    const tops = [...data.locates.map((l) => l.point[2] + 0.24), ...data.fixed.map((f) => f.pose[2] + Math.max(...f.size))];
-    this.height = Math.max(...tops) + 0.05;
+    const tops = [...data.locates.map((l) => l.point[2] + 0.24), ...data.fixed.map((f) => f.pose[2] + Math.max(0, ...f.size))];
+    this.height = Math.max(0, ...tops) + 0.05;
     // A moving thing is drawn once the robot has located something: until then it has only been seen.
     this.found = Math.min(...data.locates.map((l) => l.t), data.duration);
 
