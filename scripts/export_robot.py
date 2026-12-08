@@ -41,6 +41,7 @@ from tkmodel import (  # noqa: E402
     read_commit_sha,
     tessellate,
     turn,
+    validate_commit_sha,
     write_motion,
 )
 
@@ -231,7 +232,14 @@ def main() -> int:
         manifest_path = args.out / "model.json"
         if not manifest_path.exists():
             raise FileNotFoundError(f"--motion-only requires an existing {manifest_path}")
-        links = [link["name"] for link in json.loads(manifest_path.read_text())["links"]]
+        manifest = json.loads(manifest_path.read_text())
+        source = manifest.get("source") or {}
+        existing_sha = validate_commit_sha(source.get("commit"))
+        if source.get("repository") != "tk1" or existing_sha != sha:
+            raise ValueError(
+                f"--motion-only commit mismatch: {manifest_path} has {source!r}, expected repository 'tk1' at {sha}"
+            )
+        links = [link["name"] for link in manifest["links"]]
         unknown = set(links) - set(LINK_GROUP)
         assert not unknown, f"{manifest_path} lists unknown links: {sorted(unknown)}"
     else:

@@ -167,15 +167,35 @@ def build_model(sha: str) -> Model:
         link = export_name(i.link)
         model.place(link, group(link), meshes[i.shape], metres(i.local))
 
-    # Ball links: P.BALL_LINK_D is all the repository says of them, so each is a sphere of that diameter on its
-    # ball centre. One ends each arm on its saddle, and one sits on each end of a pushrod.
+    # Ball links: ØBALL_LINK_D eye sphere plus ØBALL_LINK_BARREL_D (5.0 mm) female M2 stem barrel spanning
+    # BALL_LINK_STEM_LEN (12.5 mm) from the ball centre back to the link tip (or pushrod end), meeting the eye sphere
+    # seamlessly along its exact circle of intersection so no saddle ball floats in mid-air.
+    barrel_d = float(getattr(P, "BALL_LINK_BARREL_D", 5.0))
+    stem_len = float(getattr(P, "BALL_LINK_STEM_LEN", 12.5))
+    z_meet = math.sqrt((P.BALL_LINK_D / 2.0) ** 2 - (barrel_d / 2.0) ** 2)
     ball_link = add_mesh(model, ball(P.BALL_LINK_D / 2), tolerance=0.1)
+    stem_barrel = add_mesh(model, rod(barrel_d / 2.0, stem_len - z_meet), tolerance=0.08)
+    thumb_stem_barrel = add_mesh(model, rod(barrel_d / 2.0, stem_len + 0.4 - z_meet), tolerance=0.08)
     for arm in K.ARMS.values():
         link = f"{arm.name}_link2"
         model.place(link, group(link), ball_link, metres(K.trans(0.0, 0.0, arm.b)))
+        if arm.name == "thumb":
+            # thumb_link2 ends its Axis-3 collar 0.4 mm behind stem base (0.1 mm play + 0.3 mm front washer).
+            model.place(link, group(link), thumb_stem_barrel, metres(K.trans(0.0, 0.0, arm.b - stem_len - 0.4)))
+        else:
+            model.place(link, group(link), stem_barrel, metres(K.trans(0.0, 0.0, arm.b - stem_len)))
     for (finger, row), spec in K.RODS.items():
         link = f"{finger}_rod_{row}".lower()
-        model.place(link, group(link), add_mesh(model, rod(P.ROD_D / 2, spec.length), tolerance=0.05), np.eye(4))
+        shaft_len = spec.length - 2.0 * stem_len
+        assert shaft_len > 0.0, f"{link} length {spec.length:.2f} mm shorter than two ball-link stems"
+        model.place(
+            link,
+            group(link),
+            add_mesh(model, rod(P.ROD_D / 2, shaft_len), tolerance=0.05),
+            metres(K.trans(0.0, 0.0, stem_len)),
+        )
+        model.place(link, group(link), stem_barrel, metres(K.trans(0.0, 0.0, z_meet)))
+        model.place(link, group(link), stem_barrel, metres(K.trans(0.0, 0.0, spec.length - stem_len)))
         for z in (0.0, spec.length):
             model.place(link, group(link), ball_link, metres(K.trans(0.0, 0.0, z)))
 

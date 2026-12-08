@@ -115,7 +115,7 @@ def test_write_motion_accepts_full_40_hex_commit_sha(tmp_path):
 
 @pytest.mark.parametrize(
     "script_name",
-    ["export_robot.py", "export_scene.py", "export_hand1.py", "export_glove1.py", "export_dog1.py"],
+    sorted(p.name for p in Path(__file__).resolve().parent.glob("export_*.py")),
 )
 def test_exporters_use_read_commit_sha_instead_of_raw_git(script_name):
     script = Path(__file__).resolve().parent / script_name
@@ -192,11 +192,154 @@ def test_check_loop_seam_enforces_position_and_quaternion_closure():
     with pytest.raises(AssertionError, match="orientation"):
         check_loop_seam(bad_rot[:-1], bad_rot[-1], max_pos_m=0.015)
 
+    # Interior antipodal flip on a 4-frame clip (not on the wrap boundary) must also fail.
+    four_frame = np.array(
+        [
+            [[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]],
+            [[0.01, 0.0, 0.0, 0.0, 0.0, 0.05, -0.9987]],
+            [[0.01, 0.0, 0.0, 0.0, 0.0, 0.05, 0.9987]],
+            [[0.002, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]],
+        ],
+        dtype=np.float64,
+    )
+    with pytest.raises(AssertionError, match="quaternion"):
+        check_loop_seam(four_frame[:-1], four_frame[-1], max_pos_m=0.015)
+
     # Non-finite values must also fail loudly rather than passing NaN comparisons.
     bad_nan = good.copy()
     bad_nan[-1, 0, 3] = float("nan")
     with pytest.raises(AssertionError, match="non-finite"):
         check_loop_seam(bad_nan[:-1], bad_nan[-1], max_pos_m=0.015)
+
+
+def test_blob_write_gzip_normalizes_mtime_and_os_header(tmp_path):
+    blob = Blob()
+    blob.add(np.array([1.0, 2.0, 3.0], np.float32))
+    out = tmp_path / "det.bin.gz"
+    blob.write_gzip(out)
+    raw = out.read_bytes()
+    assert raw[:2] == GZIP_MAGIC
+    assert raw[3] == 0x00  # FLG has no FHCRC
+    assert raw[4:8] == b"\x00\x00\x00\x00"  # mtime == 0
+    assert raw[9] == 0x03  # normalized Unix OS header byte for cross-OS determinism
+    assert gzip.decompress(raw) == b"".join(blob.chunks)
+
+
+def test_model_mesh_and_place_validate_bounds_and_finiteness():
+    m = Model("tk1", "0" * 40)
+    verts = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], np.float32)
+    tris = np.array([[0, 1, 2]], np.uint32)
+    lines = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], np.float32)
+
+    bad_verts = verts.copy()
+    bad_verts[0, 1] = float("nan")
+    with pytest.raises(ValueError, match="non-finite"):
+        m.mesh(bad_verts, tris, lines)
+
+    bad_lines = lines.copy()
+    bad_lines[1, 2] = float("inf")
+    with pytest.raises(ValueError, match="non-finite"):
+        m.mesh(verts, tris, bad_lines)
+
+    with pytest.raises(ValueError, match="pairs"):
+        m.mesh(verts, tris, np.zeros((3, 3), np.float32))
+
+    with pytest.raises(ValueError, match="out of bounds"):
+        m.mesh(verts, np.array([[0, 1, 3]], np.uint32), lines)
+
+    with pytest.raises(ValueError, match="out of bounds"):
+        m.mesh(verts, np.array([[0, -1, 2]], np.int32), lines)
+
+    with pytest.raises(ValueError, match="integer"):
+        m.mesh(verts, np.array([[0.0, 1.0, 2.0]], np.float32), lines)
+
+    idx = m.mesh(verts, tris, lines)
+    with pytest.raises(ValueError, match="mesh index"):
+        m.place("base", "torso", idx + 1, np.eye(4))
+
+    bad_mat = np.eye(4)
+    bad_mat[0, 3] = float("nan")
+    with pytest.raises(ValueError, match="finite"):
+        m.place("base", "torso", idx, bad_mat)
+
+
+def test_write_motion_validates_frames_fps_finiteness_and_keys(tmp_path):
+    sha = "a" * 40
+    source = {"repository": "tk1", "commit": sha}
+    good = np.zeros((1, 1, 7), np.float32)
+    good[0, 0, 6] = 1.0
+
+    with pytest.raises(ValueError, match="frame"):
+        write_motion(tmp_path / "empty", source, "test", ["base"], np.zeros((0, 1, 7), np.float32), 50)
+
+    with pytest.raises(ValueError, match="fps"):
+        write_motion(tmp_path / "fps0", source, "test", ["base"], good, 0)
+
+    with pytest.raises(ValueError, match="fps"):
+        write_motion(tmp_path / "fpsbool", source, "test", ["base"], good, True)  # type: ignore[arg-type]
+
+    bad_nan = good.copy()
+    bad_nan[0, 0, 0] = float("nan")
+    with pytest.raises(ValueError, match="non-finite"):
+        write_motion(tmp_path / "nan", source, "test", ["base"], bad_nan, 50)
+
+    bad_q = np.zeros((1, 1, 7), np.float32)
+    with pytest.raises(ValueError, match="zero-norm"):
+        write_motion(tmp_path / "zeroq", source, "test", ["base"], bad_q, 50)
+
+    with pytest.raises(ValueError, match="speed"):
+        write_motion(tmp_path / "speed", source, "test", ["base"], good, 50, speed=float("nan"))
+
+    with pytest.raises(ValueError, match="non-finite"):
+        write_motion(
+            tmp_path / "arrnan",
+            source,
+            "test",
+            ["base"],
+            good,
+            50,
+            arrays={"jointData": np.array([float("inf")], np.float32)},
+        )
+
+    with pytest.raises(ValueError, match="reserved"):
+        write_motion(tmp_path / "collide", source, "test", ["base"], good, 50, extra={"source": {"repository": "bad"}})
+
+    with pytest.raises(ValueError, match="reserved"):
+        write_motion(tmp_path / "collide2", source, "test", ["base"], good, 50, arrays={"motion": np.zeros(1, np.float32)})
+
+
+def test_exporter_hardening_invariants():
+    scripts_dir = Path(__file__).resolve().parent
+
+    tkmodel_src = (scripts_dir / "tkmodel.py").read_text(encoding="utf-8")
+    assert tkmodel_src.count("allow_nan=False") >= 2
+
+    scene_src = (scripts_dir / "export_scene.py").read_text(encoding="utf-8")
+    assert "log_path=CALL_LOG" in scene_src
+    assert "validate_commit_sha" in scene_src
+    assert "diverged" in scene_src
+    assert "allow_nan=False" in scene_src
+    scene_tree = ast.parse(scene_src, filename="export_scene.py")
+    standoff_val = None
+    for node in ast.walk(scene_tree):
+        if isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Tuple) and len(tgt.elts) == 2:
+                    if isinstance(tgt.elts[0], ast.Name) and tgt.elts[0].id == "STANDOFF":
+                        if isinstance(node.value, ast.Tuple) and isinstance(node.value.elts[0], ast.Constant):
+                            standoff_val = float(node.value.elts[0].value)
+    assert standoff_val is not None and standoff_val >= 0.22, f"STANDOFF={standoff_val} must be >= 0.22"
+
+    glove_src = (scripts_dir / "export_glove1.py").read_text(encoding="utf-8")
+    assert "BALL_LINK_STEM_LEN" in glove_src
+    assert "BALL_LINK_BARREL_D" in glove_src
+
+    robot_src = (scripts_dir / "export_robot.py").read_text(encoding="utf-8")
+    assert "validate_commit_sha" in robot_src
+    assert "commit mismatch" in robot_src.lower()
+
+    dog_src = (scripts_dir / "export_dog1.py").read_text(encoding="utf-8")
+    assert "check_loop_seam" in dog_src
 
 
 # Pinned to robot/assets/brand/ at commit 167fc7ea797dfa9ff0da4bd24c9c9eb73943a87b (lowercase tk1 wordmark).
@@ -224,13 +367,20 @@ def test_brand_svgs_match_pinned_hashes_and_tk1_is_lowercase():
 
 def test_brand_svgs_match_sibling_robot_repo():
     repo_root = Path(__file__).resolve().parent.parent
-    sibling_brand = repo_root.parent / "robot" / "assets" / "brand"
-    if not sibling_brand.is_dir():
-        pytest.skip(f"sibling robot checkout not present at {sibling_brand}")
+    sibling_brand = next(
+        (
+            repo_root.parent / name / "assets" / "brand"
+            for name in ("tk1", "robot")
+            if (repo_root.parent / name / "assets" / "brand").is_dir()
+        ),
+        None,
+    )
+    if sibling_brand is None:
+        pytest.skip(f"sibling tk1/robot checkout not present beside {repo_root}")
     for svg in sorted((repo_root / "public" / "brand").glob("*.svg")):
         upstream = sibling_brand / svg.name
         assert upstream.exists(), f"missing upstream brand asset {upstream}"
-        assert svg.read_bytes() == upstream.read_bytes(), f"{svg.name} drifted from robot/assets/brand/"
+        assert svg.read_bytes() == upstream.read_bytes(), f"{svg.name} drifted from {sibling_brand}"
 
 
 def test_lowercase_tk_naming_and_no_legacy_names():

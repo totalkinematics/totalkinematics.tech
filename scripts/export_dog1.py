@@ -36,7 +36,7 @@ from OCP.BRepBndLib import BRepBndLib
 sys.path.insert(0, str(Path.cwd()))
 sys.path.insert(0, str(Path(__file__).parent))
 
-from tkmodel import MM, Model, Written, drawing_lines, pose7, read_commit_sha, tessellate, write_motion  # noqa: E402
+from tkmodel import MM, Model, Written, check_loop_seam, drawing_lines, pose7, read_commit_sha, tessellate, write_motion  # noqa: E402
 
 from cad import build_battery, build_capstan, build_carrier, build_chassis, build_ebox, build_hip, build_leg  # noqa: E402
 from cad import check_motor_clearance  # noqa: E402
@@ -595,7 +595,7 @@ def record(mj: mujoco.MjModel, links: list[str], pins: dict) -> dict:
     frames = [hold(f, centre, 0.0) for f in frames]
     motion = pack(frames, links)
     closing, loop = motion[-1], motion[:-1]
-    seam_m = float(np.abs(closing[:, :3] - loop[0, :, :3]).max())
+    seam_m = check_loop_seam(loop.astype(np.float64), closing.astype(np.float64), max_pos_m=SEAM_MAX, max_rot_deg=5.0)
     yaw = [math.degrees(math.atan2(f["torso"][1, 0], f["torso"][0, 0])) for f in frames[:-1]]
     sway = np.array([f["torso"][:2, 3] for f in frames[:-1]]) * 1000
     print(f"loop: {strides} strides from {start / per_second:.2f} s, {count} frames at {FPS} fps, {speed:.4f} m/s, "
@@ -604,7 +604,6 @@ def record(mj: mujoco.MjModel, links: list[str], pins: dict) -> dict:
           f"{sway[:, 1].max():+.1f} mm, yaw {min(yaw):+.1f}..{max(yaw):+.1f} deg (mean {np.mean(yaw):+.2f}), "
           f"height {min(f['torso'][2, 3] for f in frames) * 1000:.1f}..{max(f['torso'][2, 3] for f in frames) * 1000:.1f} mm")
     print(f"closing the knees moves a ball at most {raw_gap * 1000:.2f} mm from where the simulator has it")
-    assert seam_m <= SEAM_MAX, f"the loop seam is {seam_m * 1000:.2f} mm: blend the last frames into the first"
     assert raw_gap < 2e-3
 
     stand = hold(kin.poses(stand_state), stand_state[0:2], S.yaw_of(stand_state[3:7]))

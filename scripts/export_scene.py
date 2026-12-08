@@ -54,7 +54,7 @@ from skills.robot import MAX_WALK_DISTANCE  # noqa: E402
 from skills.vision import Intrinsics, camera_offset, pixel_to_base  # noqa: E402
 from spec.kinematics import link_transforms  # noqa: E402
 from spec.robot import DIMENSIONS, LEGS  # noqa: E402
-from tkmodel import Blob, continuous_quaternions, pose7, read_commit_sha  # noqa: E402
+from tkmodel import Blob, continuous_quaternions, pose7, read_commit_sha, validate_commit_sha  # noqa: E402
 
 FPS = 20
 TASK, SEED = "pick-named", 11
@@ -70,10 +70,10 @@ TAIL = 1.0
 
 FAR_STOP = 1.0
 """The first walk stops this far short of the bottle, metres, to look again from near."""
-STANDOFF, BESIDE = 0.18, 0.24
+STANDOFF, BESIDE = 0.22, 0.24
 """The second walk aims to leave the bottle this far ahead of the hips and this far to their right, metres: in front
-of the right shoulder, where the arm reaches down onto a table. `walk_to` stops up to 0.08 m short of its goal, so the
-bottle ends about 0.25 m ahead."""
+of the right shoulder, where the arm reaches down onto a table. `walk_to` stops within 0.03 m of its goal, so the
+bottle ends about 0.25 m ahead with safe toe clearance from the table edge."""
 HEAD_AT_TABLE = (-25.0, 34.0)
 """Pan and tilt, degrees, that put a bottle standing there in the middle of the depth camera's photo."""
 WIDTH = 0.04
@@ -156,6 +156,8 @@ class Recorder:
 
     def step(self) -> None:
         self._step()
+        if getattr(self.sim, "diverged", False):
+            raise RuntimeError("simulation diverged during scene recording")
         self.steps += 1
         if self.steps % self.every == 0:
             self.sample()
@@ -201,9 +203,10 @@ def back_project(depth: np.ndarray, intrinsics: Intrinsics, servos: dict[str, fl
     in_head = camera_offset("depth") + np.stack([c * range_m + s * up, left, -s * range_m + c * up], axis=1)
     head = link_transforms(servos)["head"]
     points = in_head @ head[:3, :3].T + head[:3, 3]
-    for index in np.linspace(0, len(points) - 1, 7).astype(int):
-        one = pixel_to_base(float(u[index]), float(v[index]), float(range_m[index]), intrinsics, "depth", servos)
-        assert np.allclose(points[index], one, atol=1e-9), "the cloud's camera model is not locate's"
+    if len(points):
+        for index in np.linspace(0, len(points) - 1, 7).astype(int):
+            one = pixel_to_base(float(u[index]), float(v[index]), float(range_m[index]), intrinsics, "depth", servos)
+            assert np.allclose(points[index], one, atol=1e-9), "the cloud's camera model is not locate's"
     return points, u, v
 
 
@@ -225,7 +228,12 @@ class Run:
             props = [replace(prop, pos=(prop.pos[0] + AHEAD, *prop.pos[1:])) for prop in near.props]
             return Setup(near.instruction, LEGS, props, {"items": items, "target": items[0]})
 
-        self.episode = Episode(replace(base, setup=scene, robot_seconds=600.0, max_calls=100), SEED)
+        CALL_LOG.unlink(missing_ok=True)
+        self.episode = Episode(
+            replace(base, setup=scene, robot_seconds=600.0, max_calls=100),
+            SEED,
+            log_path=CALL_LOG,
+        )
         self.sim = self.episode.sim
         self.setup = self.episode.setup
         start_on_the_floor(self.sim, self.setup.props)
@@ -275,6 +283,7 @@ class Run:
         assert self.recorder.time == t, "the look took robot time, so the cloud is not the photo's"
         servos = self.sim.servo_angles()
         points, u, v = back_project(depth, intrinsics, servos)
+        assert len(points) > 0, "depth camera returned no finite points within DEPTH_RANGE"
         base = base_pose(self.sim)
         world = points @ base[:3, :3].T + base[:3, 3]
         shade = (colour[v, u].astype(np.float64) @ np.array([0.299, 0.587, 0.114])).round().astype(np.uint8)
@@ -377,21 +386,29 @@ def prop_shape(prop) -> dict:
     """A prop's shape for the site: full sizes, not MuJoCo's half sizes."""
     if prop.kind == "box":
         return {"shape": "box", "size": [round(2.0 * half, 4) for half in prop.size]}
+    if prop.kind == "sphere":
+        return {"shape": "sphere", "size": [round(2.0 * prop.size[0], 4)]}
     assert prop.kind == "cylinder", prop.kind
     return {"shape": "cylinder", "size": [round(prop.size[0], 4), round(2.0 * prop.size[1], 4)]}
 
 
 def export(out: Path, sha: str, links: list[str]) -> None:
+    sha = validate_commit_sha(sha)
     run = Run(links)
     run.fetch()
     recorder, sim = run.recorder, run.sim
+    assert not getattr(sim, "diverged", False), "simulation diverged during scene recording"
     assert abs(sim.now() - recorder.time) < 1e-6, "physics was stepped where the recorder could not see it"
+    # Detach recorder before scoring so scorer settling steps do not append extra frames past TAIL.
+    sim.step = recorder._step
 
     score = TASKS[TASK].score(run.episode)
     status = run.episode.daemon.call("status", {})
+    assert not getattr(sim, "diverged", False), "simulation diverged during scene scoring"
     assert score.success and status["safety"] == "running", (score, status["fault"])
 
     motion = continuous_quaternions(np.array(recorder.frames, np.float64))
+    assert np.isfinite(motion).all(), "recorded scene motion contains non-finite values"
     frames = len(motion)
     duration = (frames - 1) / FPS
     print(f"steps: {recorder.steps} of {sim.model.opt.timestep} s, {recorder.time:.3f} s; last frame at {duration:.2f} s")
@@ -445,7 +462,7 @@ def export(out: Path, sha: str, links: list[str]) -> None:
     }
     out.mkdir(parents=True, exist_ok=True)
     blob.write_gzip(out / "scene.bin.gz")
-    (out / "scene.json").write_text(json.dumps(scene, indent=1, ensure_ascii=False) + "\n")
+    (out / "scene.json").write_text(json.dumps(scene, indent=1, ensure_ascii=False, allow_nan=False) + "\n")
     packed = (out / "scene.bin.gz").stat().st_size
     assert packed <= MAX_BYTES, f"scene.bin.gz is {packed} bytes, over {MAX_BYTES}"
 
@@ -472,8 +489,14 @@ def main() -> int:
     links = sorted({item.link for item in assembly.placed_items()})
     model = args.out.parent / "tk1" / "model.json"
     if model.exists():
-        drawn = [link["name"] for link in json.loads(model.read_text())["links"]]
+        manifest = json.loads(model.read_text())
+        drawn = [link["name"] for link in manifest["links"]]
         assert links == drawn, "the links recorded here are not the ones the site's model.json draws"
+        src = manifest.get("source") or {}
+        if src.get("repository") != "tk1" or src.get("commit") != sha:
+            raise ValueError(
+                f"scene/tk1 commit mismatch: {model} has {src!r}, expected repository 'tk1' at {sha}"
+            )
     export(args.out, sha, links)
     return 0
 

@@ -73,20 +73,34 @@ def check_loop_seam(
     max_rot_deg: float = 10.0,
 ) -> float:
     """Verify a looping clip's closing frame matches frame 0 in position and orientation with continuous quaternions."""
-    assert np.isfinite(motion).all() and np.isfinite(closing).all(), "walking loop contains non-finite pose values"
+    if not (np.isfinite(motion).all() and np.isfinite(closing).all()):
+        raise AssertionError("walking loop contains non-finite pose values")
+    if len(motion) > 1:
+        step_dot = float(np.sum(motion[1:, :, 3:] * motion[:-1, :, 3:], axis=-1).min())
+        if step_dot <= 0.0:
+            raise AssertionError(
+                f"walking loop has an interior antipodal quaternion flip (min dot {step_dot:.4f})"
+            )
     seam = float(np.linalg.norm(closing[:, :3] - motion[0, :, :3], axis=-1).max())
-    assert seam <= max_pos_m, f"walking loop seam {seam * 1000:.2f} mm exceeds {max_pos_m * 1000:.1f} mm"
+    if seam > max_pos_m:
+        raise AssertionError(f"walking loop seam {seam * 1000:.2f} mm exceeds {max_pos_m * 1000:.1f} mm")
     wrap_dot = float(np.sum(motion[-1, :, 3:] * motion[0, :, 3:], axis=-1).min())
-    assert wrap_dot > 0.0, f"walking loop has an antipodal quaternion flip at the wrap seam (min dot {wrap_dot:.4f})"
+    if wrap_dot <= 0.0:
+        raise AssertionError(
+            f"walking loop has an antipodal quaternion flip at the wrap seam (min dot {wrap_dot:.4f})"
+        )
     close_norm = np.linalg.norm(closing[:, 3:], axis=-1, keepdims=True)
     q0_norm = np.linalg.norm(motion[0, :, 3:], axis=-1, keepdims=True)
-    assert float(close_norm.min()) > 0.0 and float(q0_norm.min()) > 0.0, "walking loop contains a zero-norm quaternion"
+    if not (float(close_norm.min()) > 0.0 and float(q0_norm.min()) > 0.0):
+        raise AssertionError("walking loop contains a zero-norm quaternion")
     close_dot = np.sum((closing[:, 3:] / close_norm) * (motion[0, :, 3:] / q0_norm), axis=-1)
-    assert float(close_dot.min()) > 0.0, (
-        f"walking loop closing frame has an antipodal quaternion flip (min dot {float(close_dot.min()):.4f})"
-    )
+    if float(close_dot.min()) <= 0.0:
+        raise AssertionError(
+            f"walking loop closing frame has an antipodal quaternion flip (min dot {float(close_dot.min()):.4f})"
+        )
     rot_deg = float(np.degrees(2.0 * np.arccos(np.clip(close_dot, -1.0, 1.0))).max())
-    assert rot_deg <= max_rot_deg, f"walking loop orientation seam {rot_deg:.2f} deg exceeds {max_rot_deg:.1f} deg"
+    if rot_deg > max_rot_deg:
+        raise AssertionError(f"walking loop orientation seam {rot_deg:.2f} deg exceeds {max_rot_deg:.1f} deg")
     return seam
 
 
@@ -113,7 +127,10 @@ class Blob:
 
     def write_gzip(self, path: Path) -> None:
         """Cloudflare does not compress binary responses, so they ship gzipped."""
-        path.write_bytes(gzip.compress(b"".join(self.chunks), compresslevel=9, mtime=0))
+        raw = gzip.compress(b"".join(self.chunks), compresslevel=9, mtime=0)
+        # Normalize RFC 1952 OS header byte (offset 9) to Unix (0x03) for cross-OS determinism.
+        # FLG byte (offset 3) has no FHCRC bit set, and the trailer CRC32 covers uncompressed payload bytes only.
+        path.write_bytes(raw[:9] + b"\x03" + raw[10:])
 
 
 def steps(rows: np.ndarray, kind: type) -> np.ndarray:
@@ -216,7 +233,23 @@ class Model:
         self.instances: dict[str, list[dict]] = {}
 
     def mesh(self, vertices: np.ndarray, triangles: np.ndarray, lines: np.ndarray) -> int:
-        vertices, lines = vertices.reshape(-1, 3).astype(np.float64), lines.reshape(-1, 3).astype(np.float64)
+        vertices = np.asarray(vertices, np.float64).reshape(-1, 3)
+        lines = np.asarray(lines, np.float64).reshape(-1, 3)
+        triangles = np.asarray(triangles).reshape(-1, 3)
+        if not np.isfinite(vertices).all():
+            raise ValueError("mesh vertices contain non-finite values")
+        if not np.isfinite(lines).all():
+            raise ValueError("mesh lines contain non-finite values")
+        if len(lines) % 2 != 0:
+            raise ValueError(f"mesh lines must contain pairs of points, got {len(lines)}")
+        if len(triangles):
+            if not np.issubdtype(triangles.dtype, np.integer):
+                raise ValueError(f"triangle indices must be integers, got {triangles.dtype}")
+            tri_min, tri_max = int(triangles.min()), int(triangles.max())
+            if tri_min < 0 or tri_max >= len(vertices):
+                raise ValueError(
+                    f"triangle indices [{tri_min}, {tri_max}] out of bounds for {len(vertices)} vertices"
+                )
         points = np.concatenate([vertices, lines])
         low = points.min(0) if len(points) else np.zeros(3)
         span = np.maximum(points.max(0) - low, 1e-9) if len(points) else np.ones(3)
@@ -228,7 +261,7 @@ class Model:
                 "low": low.tolist(),
                 "span": span.tolist(),
                 "position": self.blob.add(steps(np.round((vertices - low) / span * GRID), np.uint16)),
-                "index": self.blob.add(steps(triangles.reshape(-1, 3), np.uint32 if wide else np.uint16)),
+                "index": self.blob.add(steps(triangles, np.uint32 if wide else np.uint16)),
                 "wide": wide,
                 "lines": self.blob.add(steps(np.round((lines - low) / span * GRID), np.uint16)),
             }
@@ -258,8 +291,13 @@ class Model:
 
     def place(self, link: str, group: str, mesh: int, matrix: np.ndarray) -> None:
         """Place a shared mesh in a link. `matrix` is 4x4, link from mesh, with its translation in metres."""
+        if not isinstance(mesh, int) or isinstance(mesh, bool) or not (0 <= mesh < len(self.meshes)):
+            raise ValueError(f"mesh index {mesh!r} out of range [0, {len(self.meshes)})")
+        mat = np.asarray(matrix, np.float64)
+        if mat.shape != (4, 4) or not np.isfinite(mat).all():
+            raise ValueError(f"placement matrix for {link} must be a finite 4x4 array")
         self.link(link, group)
-        self.instances[link].append({"mesh": mesh, "matrix": [round(float(v), 7) for v in matrix.T.flatten()]})
+        self.instances[link].append({"mesh": mesh, "matrix": [round(float(v), 7) for v in mat.T.flatten()]})
 
     def write(self, out: Path) -> list[str]:
         """Write the model and return its link names in manifest order."""
@@ -292,7 +330,7 @@ class Model:
             "meshes": self.meshes,
             "links": links,
         }
-        (out / "model.json").write_text(json.dumps(manifest, indent=1))
+        (out / "model.json").write_text(json.dumps(manifest, indent=1, allow_nan=False))
         print(f"geometry: {len(self.meshes)} meshes, {triangles} triangles, {segments} segments, {self.blob.size / 1e6:.1f} MB")
         return [link["name"] for link in links]
 
@@ -322,6 +360,25 @@ def write_motion(
     motion = np.asarray(motion, np.float32)
     if motion.ndim != 3 or motion.shape[1:] != (len(links), 7):
         raise ValueError(f"motion is {motion.shape}, expected (frames, {len(links)}, 7)")
+    if motion.shape[0] < 1:
+        raise ValueError("motion must contain at least 1 frame")
+    if not isinstance(fps, int) or isinstance(fps, bool) or fps <= 0:
+        raise ValueError(f"fps must be a positive integer, got {fps!r}")
+    if not math.isfinite(float(speed)):
+        raise ValueError(f"speed must be finite, got {speed!r}")
+    if not np.isfinite(motion).all():
+        raise ValueError("motion contains non-finite pose values")
+    if len(links) and float(np.linalg.norm(motion[:, :, 3:], axis=-1).min()) <= 0.0:
+        raise ValueError("motion contains a zero-norm quaternion")
+    reserved = {"source", "how", "fps", "frames", "speed", "links", "layout", "motion"}
+    extra_keys = set(extra or {})
+    array_keys = set(arrays or {})
+    if extra_keys & reserved:
+        raise ValueError(f"extra collides with reserved motion header keys: {sorted(extra_keys & reserved)}")
+    if array_keys & (reserved | extra_keys):
+        raise ValueError(
+            f"arrays collides with reserved/extra motion header keys: {sorted(array_keys & (reserved | extra_keys))}"
+        )
     blob = Blob()
     header = {
         "source": source,
@@ -336,10 +393,13 @@ def write_motion(
         "motion": blob.add(motion),
     }
     for name, array in (arrays or {}).items():
-        header[name] = blob.add(np.asarray(array, np.float32))
+        arr = np.asarray(array, np.float32)
+        if not np.isfinite(arr).all():
+            raise ValueError(f"motion array {name!r} contains non-finite values")
+        header[name] = blob.add(arr)
     out.mkdir(parents=True, exist_ok=True)
     blob.write_gzip(out / "motion.bin.gz")
-    (out / "motion.json").write_text(json.dumps(header, indent=1))
+    (out / "motion.json").write_text(json.dumps(header, indent=1, allow_nan=False))
     print(f"motion: {header['frames']} frames at {fps} fps, {len(links)} links")
 
 
