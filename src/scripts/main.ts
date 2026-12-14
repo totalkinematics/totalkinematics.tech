@@ -2,6 +2,7 @@ import Lenis from 'lenis';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { setupNavMenu } from './nav';
+import { setupReveal } from './reveal';
 import { HOLD, runRate } from './pace';
 import type { Stage } from './stage';
 
@@ -110,26 +111,12 @@ for (const link of $$<HTMLAnchorElement>('[data-nav-link]')) {
   });
 }
 
-const revealer = new IntersectionObserver(
-  (entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      e.target.classList.add('in');
-      revealer.unobserve(e.target);
-    }
-  },
-  { rootMargin: '0px 0px -12% 0px' },
-);
-$$('[data-reveal]').forEach((el) => revealer.observe(el));
-root.classList.add('reveal-ready');
-document.addEventListener(
-  'focusin',
+setupReveal(pageAbort.signal);
+// The cross-page fade (global.css) follows the in-page pause as well as the system setting.
+window.addEventListener(
+  'pageswap',
   (e) => {
-    const reveal = (e.target as Element | null)?.closest('[data-reveal]:not(.in)');
-    if (reveal) {
-      reveal.classList.add('in');
-      revealer.unobserve(reveal);
-    }
+    if (reduced) (e as Event & { viewTransition?: ViewTransition | null }).viewTransition?.skipTransition();
   },
   { signal: pageAbort.signal },
 );

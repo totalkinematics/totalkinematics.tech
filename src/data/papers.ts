@@ -1,5 +1,5 @@
-// The papers live in github.com/totalkinematics/papers. Links go to its main branch, so a paper updated there is
-// the paper this page serves. Titles are each PDF's Title metadata (read 2026-12-13); the README's list is older.
+// The papers live in github.com/totalkinematics/papers. The reader and the links read its main branch, so a paper
+// updated there is the paper this site shows; no copy of a PDF is kept here. Titles are each PDF's Title metadata (read 2026-12-13); the README's list is older.
 
 export const papersRepo = 'https://github.com/totalkinematics/papers';
 
@@ -92,5 +92,12 @@ export const volumes: Volume[] = [
 ];
 
 export const pdfUrl = (p: Paper) => `${papersRepo}/blob/main/${p.path}/main.pdf`;
+/** The PDF itself. raw.githubusercontent.com answers any origin (Access-Control-Allow-Origin: *), so the reader fetches it. */
+export const rawUrl = (p: Paper) => `https://raw.githubusercontent.com/totalkinematics/papers/main/${p.path}/main.pdf`;
+/** The paper's folder name, as p01-blind-councils. */
+export const slug = (p: Paper) => p.path.slice(p.path.lastIndexOf('/') + 1);
+export const readerUrl = (p: Paper) => `/research/${slug(p)}`;
+/** Every paper in reading order, with its volume. */
+export const papers = volumes.flatMap((volume, v) => volume.papers.map((paper) => ({ paper, volume, v })));
 export const sourceUrl = (p: Paper) => `${papersRepo}/tree/main/${p.path}`;
 export const pad = (n: number) => String(n).padStart(2, '0');

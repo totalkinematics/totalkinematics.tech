@@ -2,7 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
-import { pad, papersRepo, pdfUrl, sourceUrl, volumes } from '../data/papers';
+import { pad, papersRepo, pdfUrl, readerUrl, sourceUrl, volumes } from '../data/papers';
 
 const count = volumes.reduce((n, v) => n + v.papers.length, 0);
 ---
@@ -13,13 +13,7 @@ const count = volumes.reduce((n, v) => n + v.papers.length, 0);
 >
   <Fragment slot="head">
     <script>
-      import { setupNavMenu } from '../scripts/nav';
-
-      setupNavMenu(new AbortController().signal);
-      const root = document.documentElement;
-      const onScroll = () => root.classList.toggle('scrolled', window.scrollY > 80);
-      window.addEventListener('scroll', onScroll, { passive: true });
-      onScroll();
+      import '../scripts/subpage';
     </script>
   </Fragment>
   <a class="skip mono" href="#main">Skip to main content</a>
@@ -27,7 +21,7 @@ const count = volumes.reduce((n, v) => n + v.papers.length, 0);
   <main id="main" class="solid">
     <div class="wrap">
       <header class="mast">
-        <h1 class="title">Research</h1>
+        <h1 class="title"><span>Research</span></h1>
         <a class="repo" href={papersRepo}>
           Sources on GitHub<span class="arrow" aria-hidden="true">↗</span>
         </a>
@@ -35,16 +29,19 @@ const count = volumes.reduce((n, v) => n + v.papers.length, 0);
       {
         volumes.map((v, i) => (
           <section class="vol" id={v.id} aria-labelledby={`${v.id}-h`}>
-            <h2 class="vol-h" id={`${v.id}-h`}>
+            <h2 class="vol-h" id={`${v.id}-h`} data-reveal>
               <span class="mono n">{pad(i + 1)}</span>
               {v.name}
             </h2>
             <ol role="list">
-              {v.papers.map((p) => (
-                <li>
+              {v.papers.map((p, k) => (
+                <li data-reveal style={`--d: ${k + 1}`}>
                   <span class="mono pn tnum">{pad(p.n)}</span>
-                  <a class="paper" href={pdfUrl(p)}>
+                  <a class="paper" href={readerUrl(p)}>
                     {p.title}
+                    <span class="go" aria-hidden="true">
+                      →
+                    </span>
                   </a>
                   <span class="links mono">
                     <a href={pdfUrl(p)} aria-label={`${p.title}, PDF`}>
@@ -81,12 +78,37 @@ const count = volumes.reduce((n, v) => n + v.papers.length, 0);
     margin-bottom: clamp(64px, 8vw, 112px);
   }
 
+  /* The word rises out of its own line as the page opens. */
   .title {
+    overflow: hidden;
+    padding-bottom: 0.06em;
     font-family: var(--serif);
     font-weight: 400;
     font-size: clamp(64px, 9vw, 140px);
     line-height: 0.9;
     letter-spacing: -0.02em;
+  }
+
+  .title span {
+    display: inline-block;
+    animation: rise 1.1s var(--ease) both;
+  }
+
+  @keyframes rise {
+    from {
+      transform: translate3d(0, 105%, 0);
+    }
+  }
+
+  .mast .repo {
+    animation: appear 0.9s var(--ease) 0.35s both;
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0);
+    }
   }
 
   .repo {
@@ -131,6 +153,7 @@ const count = volumes.reduce((n, v) => n + v.papers.length, 0);
   }
 
   li {
+    position: relative;
     display: grid;
     grid-template-columns: var(--num) minmax(0, 1fr) auto;
     align-items: baseline;
@@ -139,9 +162,33 @@ const count = volumes.reduce((n, v) => n + v.papers.length, 0);
     border-bottom: 1px solid var(--line);
   }
 
+  /* Pointing at a paper draws its rule in the signal colour, left to right. */
+  li::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 1px;
+    background: var(--signal);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    transition: transform 0.7s var(--ease);
+  }
+
+  li:has(.paper:hover)::after,
+  li:has(.paper:focus-visible)::after {
+    transform: scaleX(1);
+  }
+
   .pn {
     color: var(--ink-3);
     font-size: 10px;
+    transition: color 0.3s var(--ease);
+  }
+
+  li:has(.paper:hover) .pn {
+    color: var(--signal);
   }
 
   .paper {
@@ -149,11 +196,32 @@ const count = volumes.reduce((n, v) => n + v.papers.length, 0);
     line-height: 1.4;
     color: var(--ink);
     text-wrap: pretty;
-    transition: color 0.2s var(--ease);
+    transition:
+      color 0.3s var(--ease),
+      translate 0.5s var(--ease);
   }
 
   .paper:hover {
     color: var(--signal);
+    translate: 6px 0;
+  }
+
+  .go {
+    display: inline-block;
+    margin-left: 0.3em;
+    font-family: var(--serif);
+    font-style: italic;
+    opacity: 0;
+    transform: translate3d(-6px, 0, 0);
+    transition:
+      opacity 0.3s var(--ease),
+      transform 0.5s var(--ease);
+  }
+
+  .paper:hover .go,
+  .paper:focus-visible .go {
+    opacity: 1;
+    transform: none;
   }
 
   .links {
@@ -191,10 +259,22 @@ const count = volumes.reduce((n, v) => n + v.papers.length, 0);
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .title span,
+    .mast .repo {
+      animation: none;
+    }
+
     .repo,
     .paper,
+    .pn,
+    .go,
+    li::after,
     .links a {
       transition: none;
+    }
+
+    .paper:hover {
+      translate: none;
     }
   }
 </style>

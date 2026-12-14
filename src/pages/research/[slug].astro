@@ -1,0 +1,534 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Nav from '../../components/Nav.astro';
+import Footer from '../../components/Footer.astro';
+import { pad, papers, rawUrl, pdfUrl, readerUrl, slug, sourceUrl } from '../../data/papers';
+
+export function getStaticPaths() {
+  return papers.map((entry, k) => ({
+    params: { slug: slug(entry.paper) },
+    props: { ...entry, prev: papers[k - 1]?.paper ?? null, next: papers[k + 1]?.paper ?? null },
+  }));
+}
+
+const { paper, volume, prev, next } = Astro.props;
+---
+
+<Layout title={`${paper.title} · Total Kinematics`} description={`Paper ${pad(paper.n)} of the Total Kinematics research, in ${volume.name}.`}>
+  <Fragment slot="head">
+    <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin="anonymous" />
+    <script>
+      import '../../scripts/subpage';
+      import '../../scripts/reader';
+    </script>
+  </Fragment>
+  <a class="skip mono" href="#main">Skip to main content</a>
+  <Nav page="research" />
+  <div class="bar" data-progress aria-hidden="true"></div>
+  <main id="main" class="solid">
+    <header class="wrap head">
+      <a class="back mono" href={`/research#${volume.id}`}><span aria-hidden="true">←</span> Research</a>
+      <p class="meta">
+        <span class="mono n tnum">{pad(paper.n)}</span>
+        <span class="vol">{volume.name}</span>
+      </p>
+      <h1 class="title">{paper.title}</h1>
+      <p class="actions">
+        <a class="act" href={rawUrl(paper)}>Download PDF<span class="arrow down" aria-hidden="true">↓</span></a>
+        <a class="act" href={sourceUrl(paper)}>Source on GitHub<span class="arrow out" aria-hidden="true">↗</span></a>
+        <span class="count mono tnum" data-count></span>
+      </p>
+    </header>
+
+    <div class="doc" data-reader data-src={rawUrl(paper)}>
+      <div class="status" data-status role="status">
+        <span class="line" aria-hidden="true"></span>
+        <span class="mono" data-status-text>Loading the paper from GitHub</span>
+        <a class="mono" href={pdfUrl(paper)}>Open it on GitHub ↗</a>
+      </div>
+      <div class="pages" data-pages></div>
+    </div>
+
+    <nav class="wrap turn" aria-label="Other papers">
+      {
+        prev ? (
+          <a class="to prev" href={readerUrl(prev)}>
+            <span class="mono dir">
+              <span aria-hidden="true">←</span> Previous · {pad(prev.n)}
+            </span>
+            <span class="t">{prev.title}</span>
+          </a>
+        ) : (
+          <span />
+        )
+      }
+      {
+        next && (
+          <a class="to next" href={readerUrl(next)}>
+            <span class="mono dir">
+              Next · {pad(next.n)} <span aria-hidden="true">→</span>
+            </span>
+            <span class="t">{next.title}</span>
+          </a>
+        )
+      }
+    </nav>
+  </main>
+  <p class="counter mono tnum" data-counter aria-hidden="true"></p>
+  <Footer />
+</Layout>
+
+<style>
+  main {
+    padding-top: calc(72px + env(safe-area-inset-top) + clamp(40px, 6vw, 88px));
+  }
+
+  /* The header comes in line by line as the page opens. */
+  .head > * {
+    animation: rise 0.9s var(--ease) both;
+    animation-delay: calc(var(--k, 0) * 70ms + 60ms);
+  }
+
+  .meta {
+    --k: 1;
+  }
+
+  .title {
+    --k: 2;
+  }
+
+  .actions {
+    --k: 3;
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 18px, 0);
+    }
+  }
+
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--ink-3);
+    transition: color 0.2s var(--ease);
+  }
+
+  .back span {
+    transition: transform 0.4s var(--ease);
+  }
+
+  .back:hover {
+    color: var(--ink);
+  }
+
+  .back:hover span {
+    transform: translateX(-4px);
+  }
+
+  .meta {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    margin-top: clamp(28px, 4vw, 56px);
+    color: var(--ink-3);
+    font-size: 15px;
+  }
+
+  .n {
+    color: var(--signal);
+    font-size: 11px;
+  }
+
+  .title {
+    max-width: 24em;
+    margin-top: 16px;
+    font-weight: 500;
+    font-size: clamp(30px, 3.6vw, 56px);
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 32px;
+    margin-top: clamp(28px, 3.5vw, 44px);
+  }
+
+  .act {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--ink-2);
+    font-size: 15px;
+    border-bottom: 1px solid var(--line-2);
+    transition:
+      color 0.2s var(--ease),
+      border-color 0.2s var(--ease);
+  }
+
+  .act:hover {
+    color: var(--ink);
+    border-color: var(--signal);
+  }
+
+  .arrow {
+    color: var(--signal);
+    transition: transform 0.4s var(--ease);
+  }
+
+  .act:hover .down {
+    transform: translateY(2px);
+  }
+
+  .act:hover .out {
+    transform: translate(2px, -2px);
+  }
+
+  .count {
+    color: var(--ink-3);
+  }
+
+  /* The paper. */
+  .doc {
+    --page: min(880px, calc(100vw - 2 * max(var(--gutter), env(safe-area-inset-left))));
+    position: relative;
+    margin-top: clamp(48px, 6vw, 88px);
+  }
+
+  .pages {
+    display: grid;
+    justify-content: center;
+    grid-template-columns: var(--page);
+    gap: clamp(16px, 2vw, 28px);
+  }
+
+  .status {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    width: var(--page);
+    margin-inline: auto;
+    padding-block: 56px;
+    color: var(--ink-3);
+    text-align: center;
+  }
+
+  .status[hidden] {
+    display: none;
+  }
+
+  .status .line {
+    width: min(240px, 60%);
+    height: 1px;
+    background: linear-gradient(90deg, var(--signal) calc(var(--loaded, 0) * 100%), var(--line-2) 0);
+  }
+
+  .status a {
+    display: none;
+    color: var(--ink-2);
+    border-bottom: 1px solid var(--signal);
+  }
+
+  :global(.no-js) .status [data-status-text],
+  :global(.no-js) .status .line {
+    display: none;
+  }
+
+  :global(.no-js) .status a,
+  .failed .status a {
+    display: inline-flex;
+  }
+
+  .failed .status .line {
+    display: none;
+  }
+
+  .pages :global(.page) {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    background: #fbfaf7;
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.04) inset,
+      0 30px 60px -30px rgb(0 0 0 / 0.8);
+    animation: page-in 0.8s var(--ease) both;
+    animation-delay: calc(var(--i, 0) * 60ms);
+  }
+
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 28px, 0);
+    }
+  }
+
+  /* An empty page glints while it waits to be drawn. */
+  .pages :global(.page)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 30%, rgb(11 11 12 / 0.05) 50%, transparent 70%) 0 0 / 250% 100%;
+    animation: glint 1.6s linear infinite;
+  }
+
+  .pages :global(.page.drawn)::before {
+    content: none;
+  }
+
+  @keyframes glint {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -150% 0;
+    }
+  }
+
+  .pages :global(.page canvas) {
+    width: 100%;
+    height: 100%;
+    animation: ink 0.6s var(--ease) both;
+  }
+
+  @keyframes ink {
+    from {
+      opacity: 0;
+      filter: blur(6px);
+    }
+  }
+
+  /* PDF.js's text layer, cut to what a reader needs (web/pdf_viewer.css): clear text placed over the drawing, so it can
+     be selected and found. The text is sized from --scale-factor, which reader.ts sets from the page's width. */
+  .pages :global(.page) {
+    --user-unit: 1;
+    --total-scale-factor: calc(var(--scale-factor, 1) * var(--user-unit));
+    --scale-round-x: 1px;
+    --scale-round-y: 1px;
+  }
+
+  .pages :global(.textLayer) {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    line-height: 1;
+    text-align: initial;
+    letter-spacing: normal;
+    word-spacing: normal;
+    text-size-adjust: none;
+    forced-color-adjust: none;
+    transform-origin: 0 0;
+    z-index: 0;
+    --min-font-size: 1;
+    --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+    --min-font-size-inv: calc(1 / var(--min-font-size));
+  }
+
+  .pages :global(.textLayer :is(span, br)) {
+    position: absolute;
+    color: transparent;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0% 0%;
+  }
+
+  .pages :global(.textLayer > :not(.markedContent)),
+  .pages :global(.textLayer .markedContent span:not(.markedContent)) {
+    z-index: 1;
+    --font-height: 0;
+    font-size: calc(var(--text-scale-factor) * var(--font-height));
+    --scale-x: 1;
+    --rotate: 0deg;
+    transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+  }
+
+  .pages :global(.textLayer .markedContent) {
+    display: contents;
+  }
+
+  .pages :global(.textLayer ::selection) {
+    background: rgb(255 91 46 / 0.3);
+    color: transparent;
+  }
+
+  .pages :global(.textLayer br::selection) {
+    background: transparent;
+  }
+
+  .pages :global(.textLayer .endOfContent) {
+    display: block;
+    position: absolute;
+    inset: 100% 0 0;
+    z-index: 0;
+    cursor: default;
+    user-select: none;
+  }
+
+  .pages :global(.links) {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .pages :global(.links a) {
+    position: absolute;
+    pointer-events: auto;
+    transition: background-color 0.2s var(--ease);
+  }
+
+  .pages :global(.links a:hover) {
+    background: rgb(255 91 46 / 0.14);
+  }
+
+  /* The reading bar under the nav, and the page counter in the corner. */
+  .bar {
+    position: fixed;
+    top: calc(env(safe-area-inset-top) + 72px);
+    left: 0;
+    right: 0;
+    z-index: 41;
+    height: 1px;
+    background: var(--signal);
+    transform: scaleX(var(--progress, 0));
+    transform-origin: 0 50%;
+    pointer-events: none;
+  }
+
+  .counter {
+    position: fixed;
+    right: max(var(--gutter), env(safe-area-inset-right));
+    bottom: max(20px, env(safe-area-inset-bottom));
+    z-index: 30;
+    padding: 8px 12px;
+    border: 1px solid var(--line-2);
+    background: rgb(11 11 12 / 0.88);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: var(--ink-2);
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+    transition:
+      opacity 0.4s var(--ease),
+      transform 0.5s var(--ease);
+    pointer-events: none;
+  }
+
+  .counter:global(.on) {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* The papers either side. */
+  .turn {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-top: clamp(80px, 10vw, 140px);
+    padding-bottom: clamp(80px, 10vw, 140px);
+  }
+
+  .to {
+    display: grid;
+    align-content: start;
+    gap: 14px;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    position: relative;
+  }
+
+  .to::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--signal);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    transition: transform 0.7s var(--ease);
+  }
+
+  .next {
+    text-align: right;
+  }
+
+  .next::before {
+    transform-origin: 100% 50%;
+  }
+
+  .to:hover::before {
+    transform: scaleX(1);
+  }
+
+  .dir {
+    color: var(--ink-3);
+  }
+
+  .t {
+    font-weight: 500;
+    font-size: clamp(18px, 1.6vw, 24px);
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+    transition: color 0.3s var(--ease);
+  }
+
+  .to:hover .t {
+    color: var(--signal);
+  }
+
+  @media (max-width: 640px) {
+    .turn {
+      grid-template-columns: 1fr;
+    }
+
+    .turn > span:empty {
+      display: none;
+    }
+
+    .next {
+      text-align: left;
+    }
+
+    .next::before {
+      transform-origin: 0 50%;
+    }
+  }
+
+  @media print {
+    .bar,
+    .counter,
+    .turn {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .head > *,
+    .pages :global(.page),
+    .pages :global(.page canvas),
+    .pages :global(.page)::before {
+      animation: none;
+    }
+
+    .back,
+    .back span,
+    .act,
+    .arrow,
+    .counter,
+    .to::before,
+    .t,
+    .pages :global(.links a) {
+      transition: none;
+    }
+  }
+</style>

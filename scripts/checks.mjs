@@ -1625,6 +1625,38 @@ await check(
   { ignoreProblems: /_astro\/.*\.js|Failed to load resource/i },
 );
 
+await check('paper-reader', async () => {
+  // A paper opens from the research list and draws from the papers repository on GitHub: the first page is drawn,
+  // its text is selectable, and pages far from the view give their canvases back.
+  const page = await open();
+  await page.goto(new URL('/research', url).href, { waitUntil: 'load' });
+  const href = await page.getAttribute('#multi-agent li:first-child .paper', 'href');
+  if (href !== '/research/p01-blind-councils') return `the first paper links to ${href}`;
+  await page.click('#multi-agent li:first-child .paper');
+  await page.waitForURL(/\/research\/p01-blind-councils$/);
+  await page.waitForSelector('#page-1.drawn .textLayer span', { timeout: 60000 });
+  const first = await page.evaluate(() => ({
+    pages: document.querySelectorAll('.page').length,
+    status: document.querySelector('[data-status]').hidden,
+    text: document.querySelector('#page-1 .textLayer').textContent.length,
+    canvas: document.querySelector('#page-1 canvas').width,
+  }));
+  if (first.pages < 2 || !first.status || first.text < 200 || first.canvas < 800) return `first page: ${JSON.stringify(first)}`;
+  await page.evaluate(async () => {
+    for (let y = 0; y < document.body.scrollHeight; y += 700) {
+      window.scrollTo(0, y);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  });
+  await page.waitForTimeout(1000);
+  const end = await page.evaluate(() => ({
+    canvases: document.querySelectorAll('.page canvas').length,
+    counter: document.querySelector('[data-counter]').textContent,
+  }));
+  if (first.pages > 10 && end.canvases > 8) return `${end.canvases} canvases held at the end of ${first.pages} pages`;
+  if (!end.counter.endsWith(`/ ${String(first.pages).padStart(2, '0')}`)) return `counter reads ${end.counter}`;
+});
+
 if (only) {
   const unknown = only.filter((n) => !registeredChecks.has(n));
   if (unknown.length || ranChecks.size === 0) {
