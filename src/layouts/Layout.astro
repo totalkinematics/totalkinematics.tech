@@ -12,7 +12,8 @@ const {
   description = 'Total Kinematics builds modular open-architecture robotics hardware and simulation benchmarks: tk1, hand1, glove1, dog1, and KineBench.',
   noindex = false,
 } = Astro.props;
-const canonical = noindex ? null : new URL(Astro.url.pathname, Astro.site);
+// build.format 'file' writes research.html, which Cloudflare serves at /research: name the page by that URL.
+const canonical = noindex ? null : new URL(Astro.url.pathname.replace(/(index)?\.html$/, ''), Astro.site);
 const ogImageAlt = 'Total Kinematics — tk1 humanoid robot CAD wireframe and benchmark overview';
 ---
 
