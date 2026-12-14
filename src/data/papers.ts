@@ -1,5 +1,5 @@
 // The papers live in github.com/totalkinematics/papers. Links go to its main branch, so a paper updated there is
-// the paper this page serves. Titles come from that repository's README.
+// the paper this page serves. Titles are each PDF's Title metadata (read 2026-12-13); the README's list is older.
 
 export const papersRepo = 'https://github.com/totalkinematics/papers';
 
@@ -24,7 +24,7 @@ export const volumes: Volume[] = [
       { n: 1, title: 'Strictly Blind Cross-Family Adversarial Councils', path: 'vol1-multi-agent/p01-blind-councils' },
       {
         n: 2,
-        title: 'The Local Patch Divergence Trap: Longitudinal Forensics of Iterative Self-Patching vs Architectural Reset',
+        title: 'The Local Patch Divergence Trap: Longitudinal Forensics of Iterative Self-Patching vs. Architectural Reset',
         path: 'vol1-multi-agent/p02-patch-divergence-trap',
       },
       { n: 3, title: 'Two-Lane Workstation Scaling and Multi-Family PaperOrchestra', path: 'vol1-multi-agent/p03-two-lane-scaling-paperorchestra' },
@@ -36,15 +36,15 @@ export const volumes: Volume[] = [
     papers: [
       {
         n: 4,
-        title: 'Total Kinematics: Verification-First Co-Design Across Four Open-Source Robots',
+        title: 'Total Kinematics: Verification-First Co-Design Across Four Open-Architecture Robots',
         path: 'vol2-tk1-humanoid/p04-total-kinematics-overview',
       },
       { n: 5, title: 'tk1 Mechanical Architecture and VDI 2230 Fastener Preload Verification', path: 'vol2-tk1-humanoid/p05-tk1-cad-vdi2230' },
-      { n: 6, title: 'Fail-Closed Humanoid Power, Actuation, and Safety Supervision', path: 'vol2-tk1-humanoid/p06-tk1-power-safety' },
+      { n: 6, title: 'Power, Actuation, and Safety Supervision for the tk1 Humanoid', path: 'vol2-tk1-humanoid/p06-tk1-power-safety' },
       { n: 7, title: 'tk1 Simulation, System Identification, and Hardened PPO Locomotion', path: 'vol2-tk1-humanoid/p07-tk1-sim-sysid-ppo' },
       {
         n: 8,
-        title: 'KineBench, Embodied Skills, MCP Control, and the Swift 6 TK1Face iOS Companion',
+        title: 'KineBench, Embodied Skills, MCP Control, and the Strict-Concurrency TK1Face iOS Companion',
         path: 'vol2-tk1-humanoid/p08-kinebench-skills-ios',
       },
     ],
@@ -53,16 +53,16 @@ export const volumes: Volume[] = [
     id: 'hand-glove-dog',
     name: 'hand1, glove1 and dog1',
     papers: [
-      { n: 9, title: 'hand1 18-DOF Mechanical Design and Exact Half-Space Collision Hulls', path: 'vol3-hand-glove-dog/p09-hand1-cad-hulls' },
+      { n: 9, title: 'hand1: 18-DOF Printable Anthropomorphic Hand with Certified Outer Collision Hulls', path: 'vol3-hand-glove-dog/p09-hand1-cad-hulls' },
       {
         n: 10,
-        title: 'hand1 RP2040 C++17 Firmware, Bit-Exact Replay, and Automated 73-Page Build-Guide Pipeline',
+        title: 'hand1: Fail-Closed RP2040 C++17 Firmware, Bit-Exact Differential Replay, and an Automated 73-Page Build-Guide Pipeline',
         path: 'vol3-hand-glove-dog/p10-hand1-firmware-guide',
       },
       { n: 11, title: 'glove1 Ergonomic Exoskeleton CAD and 3D Pinch-Clearance Verification', path: 'vol3-hand-glove-dog/p11-glove1-cad-pinch' },
       {
         n: 12,
-        title: 'glove1 OpenRB-150 (SAMD21) Firmware and Cross-Repo Teleoperation (glove1 → hand1)',
+        title: 'glove1 OpenRB-150 (SAMD21) Firmware, Dual-Watchdog Current Control, and Torque-Bounded Cross-Repository Teleoperation',
         path: 'vol3-hand-glove-dog/p12-glove1-firmware-teleop',
       },
       { n: 13, title: 'dog1 Capstan-Drive Quadruped Mechanics and Custom Analytical/FEM Solvers', path: 'vol3-hand-glove-dog/p13-dog1-cad-fea' },
