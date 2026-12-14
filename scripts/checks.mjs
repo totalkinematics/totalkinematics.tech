@@ -1108,16 +1108,9 @@ await check('no-js-reduced', async () => {
       drag: getComputedStyle(document.querySelector('.drag')).display,
       deckBar: getComputedStyle(document.querySelector('#kinebench .deck-bar')).display,
       ticks: getComputedStyle(document.querySelector('#kinebench .ticks')).display,
-      live: getComputedStyle(document.querySelector('.quantum .orbit-live')).display,
-      still: getComputedStyle(document.querySelector('.quantum .orbit-still')).display,
       cards,
     };
   });
-  const art = page.locator('.art.quantum');
-  await art.scrollIntoViewIfNeeded();
-  const s1 = await art.screenshot();
-  await page.waitForTimeout(600);
-  const s2 = await art.screenshot();
   await page.close();
   if (noJs.loader !== 'none' || noJs.drag !== 'none' || noJs.deckBar !== 'none' || noJs.ticks !== 'none') {
     return `no-js left inert controls visible: ${JSON.stringify(noJs)}`;
@@ -1130,7 +1123,6 @@ await check('no-js-reduced', async () => {
   if (exposedTabpanels > 0 && exposedTabs === 0) {
     return `no-js exposed ${exposedTabpanels} orphan tabpanel(s) with 0 tabs`;
   }
-  if (noJs.live !== 'none' || noJs.still === 'none' || !s1.equals(s2)) return 'Bloch sphere animated under no-js + reduced-motion';
 
   const red = await open({ reducedMotion: 'reduce' });
   await red.goto(url, { waitUntil: 'load' });

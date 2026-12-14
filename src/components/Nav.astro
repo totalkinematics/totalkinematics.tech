@@ -1,20 +1,30 @@
 ---
 import Lockup from './Lockup.astro';
 
+interface Props {
+  /** On a page other than the home page, the section links go back to the home page and there is no motion to pause. */
+  page?: 'home' | 'research';
+}
+
+const { page = 'home' } = Astro.props;
+const home = page === 'home';
+const sections = [
+  { id: 'mission', label: 'Mission' },
+  { id: 'tk1', label: 'tk1' },
+  { id: 'kinebench', label: 'KineBench' },
+  { id: 'hand1', label: 'hand1' },
+  { id: 'glove1', label: 'glove1' },
+  { id: 'dog1', label: 'dog1' },
+];
 const links = [
-  { href: '#mission', label: 'Mission' },
-  { href: '#tk1', label: 'tk1' },
-  { href: '#kinebench', label: 'KineBench' },
-  { href: '#hand1', label: 'hand1' },
-  { href: '#glove1', label: 'glove1' },
-  { href: '#dog1', label: 'dog1' },
-  { href: '#research', label: 'Research' },
+  ...sections.map((s) => ({ href: home ? `#${s.id}` : `/#${s.id}`, label: s.label, current: false })),
+  { href: '/research', label: 'Research', current: page === 'research' },
 ];
 ---
 
 <header class="nav" data-nav>
   <div class="bar wrap">
-    <a href="#top" class="brand" aria-label="Total Kinematics, back to top">
+    <a href={home ? '#top' : '/'} class="brand" aria-label={home ? 'Total Kinematics, back to top' : 'Total Kinematics, home'}>
       <Lockup class="lockup" stroke={22} decorative />
     </a>
     <div class="controls">
@@ -23,7 +33,7 @@ const links = [
           {
             links.map((l) => (
               <li>
-                <a href={l.href} data-nav-link>
+                <a href={l.href} data-nav-link aria-current={l.current ? 'page' : undefined}>
                   {l.label}
                 </a>
               </li>
@@ -31,14 +41,13 @@ const links = [
           }
         </ul>
       </nav>
-      <button
-        type="button"
-        class="motion-toggle mono"
-        data-motion-toggle
-        aria-pressed="false"
-      >
-        Pause motion
-      </button>
+      {
+        home && (
+          <button type="button" class="motion-toggle mono" data-motion-toggle aria-pressed="false">
+            Pause motion
+          </button>
+        )
+      }
       <button
         type="button"
         class="menu-toggle mono"
@@ -126,11 +135,11 @@ const links = [
 
   nav a:hover,
   nav a.active,
-  nav a[aria-current='location'] {
+  nav a[aria-current] {
     color: var(--ink);
   }
 
-  nav a[aria-current='location'] {
+  nav a[aria-current] {
     text-decoration: underline;
     text-underline-offset: 6px;
     text-decoration-color: var(--signal);

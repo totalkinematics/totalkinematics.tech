@@ -1,0 +1,200 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Nav from '../components/Nav.astro';
+import Footer from '../components/Footer.astro';
+import { pad, papersRepo, pdfUrl, sourceUrl, volumes } from '../data/papers';
+
+const count = volumes.reduce((n, v) => n + v.papers.length, 0);
+---
+
+<Layout
+  title="Research · Total Kinematics"
+  description={`${count} papers on tk1, KineBench, hand1, glove1, dog1 and how they were engineered, with their sources.`}
+>
+  <Fragment slot="head">
+    <script>
+      import { setupNavMenu } from '../scripts/nav';
+
+      setupNavMenu(new AbortController().signal);
+      const root = document.documentElement;
+      const onScroll = () => root.classList.toggle('scrolled', window.scrollY > 80);
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+    </script>
+  </Fragment>
+  <a class="skip mono" href="#main">Skip to main content</a>
+  <Nav page="research" />
+  <main id="main" class="solid">
+    <div class="wrap">
+      <header class="mast">
+        <h1 class="title">Research</h1>
+        <a class="repo" href={papersRepo}>
+          Sources on GitHub<span class="arrow" aria-hidden="true">↗</span>
+        </a>
+      </header>
+      {
+        volumes.map((v, i) => (
+          <section class="vol" id={v.id} aria-labelledby={`${v.id}-h`}>
+            <h2 class="vol-h" id={`${v.id}-h`}>
+              <span class="mono n">{pad(i + 1)}</span>
+              {v.name}
+            </h2>
+            <ol role="list">
+              {v.papers.map((p) => (
+                <li>
+                  <span class="mono pn tnum">{pad(p.n)}</span>
+                  <a class="paper" href={pdfUrl(p)}>
+                    {p.title}
+                  </a>
+                  <span class="links mono">
+                    <a href={pdfUrl(p)} aria-label={`${p.title}, PDF`}>
+                      PDF
+                    </a>
+                    <a href={sourceUrl(p)} aria-label={`${p.title}, source`}>
+                      Source
+                    </a>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))
+      }
+    </div>
+  </main>
+  <Footer />
+</Layout>
+
+<style>
+  main {
+    --num: 56px;
+    padding-top: calc(72px + env(safe-area-inset-top) + clamp(56px, 9vw, 128px));
+    padding-bottom: clamp(96px, 12vw, 168px);
+  }
+
+  .mast {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px 32px;
+    margin-bottom: clamp(64px, 8vw, 112px);
+  }
+
+  .title {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: clamp(64px, 9vw, 140px);
+    line-height: 0.9;
+    letter-spacing: -0.02em;
+  }
+
+  .repo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    color: var(--ink-2);
+    font-size: 15px;
+    border-bottom: 1px solid var(--signal);
+    transition: color 0.2s var(--ease);
+  }
+
+  .repo:hover {
+    color: var(--ink);
+  }
+
+  .arrow {
+    color: var(--signal);
+  }
+
+  .vol + .vol {
+    margin-top: clamp(56px, 7vw, 96px);
+  }
+
+  /* The numbers of volumes and papers share one column, so every title starts on the same line. */
+  .vol-h {
+    display: grid;
+    grid-template-columns: var(--num) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+    font-weight: 500;
+    font-size: clamp(22px, 2.2vw, 32px);
+    letter-spacing: -0.03em;
+  }
+
+  .n {
+    color: var(--signal);
+    font-size: 10px;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: var(--num) minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 8px 0;
+    padding-block: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .pn {
+    color: var(--ink-3);
+    font-size: 10px;
+  }
+
+  .paper {
+    font-size: clamp(16px, 1.3vw, 19px);
+    line-height: 1.4;
+    color: var(--ink);
+    text-wrap: pretty;
+    transition: color 0.2s var(--ease);
+  }
+
+  .paper:hover {
+    color: var(--signal);
+  }
+
+  .links {
+    display: flex;
+    gap: 20px;
+    padding-left: 24px;
+    font-size: 10.5px;
+  }
+
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    color: var(--ink-3);
+    transition: color 0.2s var(--ease);
+  }
+
+  .links a:hover {
+    color: var(--ink);
+  }
+
+  @media (max-width: 640px) {
+    main {
+      --num: 36px;
+    }
+
+    li {
+      grid-template-columns: var(--num) minmax(0, 1fr);
+    }
+
+    .links {
+      grid-column: 2;
+      padding-left: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .repo,
+    .paper,
+    .links a {
+      transition: none;
+    }
+  }
+</style>

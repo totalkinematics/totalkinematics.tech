@@ -1,250 +1,137 @@
 ---
-const areas = [
-  { id: 'quantum', title: 'Quantum', body: 'Quantum data links, and quantum computing in robotics.' },
-  { id: 'systems', title: 'Systems', body: 'Interdisciplinary research across hardware, software and systems.' },
-];
-const orbit = Array.from({ length: 25 }, (_, i) => {
-  const t = (i / 24) * Math.PI * 2;
-  return [60 + 26 * Math.cos(t), 38 + 8 * Math.sin(t)].map((v) => v.toFixed(2));
-});
-const xs = orbit.map((p) => p[0]).join(';');
-const ys = orbit.map((p) => p[1]).join(';');
+import { pad, volumes } from '../data/papers';
 ---
 
-<section class="areas solid section" id="research">
+<section class="research solid section" id="research">
   <div class="wrap">
-    <header class="mast">
-      <h2 class="h2" data-reveal>Research</h2>
-      <p class="lede" data-reveal style="--d: 1">
-        Open-architecture robotics hardware, control software, and simulation benchmarks.
-      </p>
-    </header>
-    <ul class="list" role="list">
+    <h2 class="h2 head" data-reveal>
+      <a href="/research">Research<span class="arrow" aria-hidden="true">→</span></a>
+    </h2>
+    <ol class="vols" role="list">
       {
-        areas.map((a, i) => (
+        volumes.map((v, i) => (
           <li data-reveal style={`--d: ${i}`}>
-            <figure class={`art ${a.id}`} aria-hidden="true">
-              {a.id === 'quantum' && (
-                <svg viewBox="0 0 120 120">
-                  <circle class="sphere" cx="60" cy="60" r="38" />
-                  <path class="equator back" d="M22 60 A38 11 0 0 1 98 60" />
-                  <path class="equator" d="M22 60 A38 11 0 0 0 98 60" />
-                  <line class="axis" x1="60" y1="16" x2="60" y2="104" />
-                  <g class="orbit-live">
-                    <line class="state" x1="60" y1="60" x2="86" y2="38">
-                      <animate attributeName="x2" dur="4s" repeatCount="indefinite" values={xs} />
-                      <animate attributeName="y2" dur="4s" repeatCount="indefinite" values={ys} />
-                    </line>
-                    <circle class="tip" cx="86" cy="38" r="2.6">
-                      <animate attributeName="cx" dur="4s" repeatCount="indefinite" values={xs} />
-                      <animate attributeName="cy" dur="4s" repeatCount="indefinite" values={ys} />
-                    </circle>
-                  </g>
-                  <g class="orbit-still">
-                    <line class="state" x1="60" y1="60" x2="86" y2="38" />
-                    <circle class="tip" cx="86" cy="38" r="2.6" />
-                  </g>
-                  <circle class="origin" cx="60" cy="60" r="1.8" />
-                </svg>
-              )}
-              {a.id === 'systems' && (
-                <svg viewBox="0 0 120 120">
-                  <circle class="ring r1" cx="48" cy="50" r="24" />
-                  <circle class="ring r2" cx="72" cy="50" r="24" />
-                  <circle class="ring r3" cx="60" cy="72" r="24" />
-                  <circle class="core" cx="60" cy="57" r="2.6" />
-                </svg>
-              )}
-            </figure>
-            <h3>{a.title}</h3>
-            <p>{a.body}</p>
+            <a href={`/research#${v.id}`}>
+              <span class="mono n">{pad(i + 1)}</span>
+              <span class="name">{v.name}</span>
+              <span class="count">
+                {v.papers.length} {v.papers.length === 1 ? 'paper' : 'papers'}
+              </span>
+            </a>
           </li>
         ))
       }
-    </ul>
+    </ol>
   </div>
 </section>
 
 <style>
-  .areas {
+  .research {
     border-top: 1px solid var(--line);
   }
 
-  .mast {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
+  .head {
     margin-bottom: clamp(56px, 8vw, 104px);
   }
 
-  .mast .lede {
-    max-width: 32em;
-    font-size: clamp(18px, 1.5vw, 22px);
+  .head a {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35em;
+    transition: color 0.3s var(--ease);
   }
 
-  .list {
+  .arrow {
+    font-family: var(--serif);
+    font-style: italic;
+    color: var(--signal);
+    transition: transform 0.4s var(--ease);
+  }
+
+  .head a:hover {
+    color: var(--ink-2);
+  }
+
+  .head a:hover .arrow {
+    transform: translateX(0.12em);
+  }
+
+  .vols {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     border-top: 1px solid var(--line);
   }
 
-  li {
+  .vols a {
     display: flex;
     flex-direction: column;
-    padding: 28px 28px 8px;
-    border-right: 1px solid var(--line);
-  }
-
-  li:first-child {
-    padding-left: 0;
-  }
-
-  li:last-child {
-    border-right: 0;
-  }
-
-  .art {
-    width: 132px;
-    height: 132px;
-    margin-bottom: clamp(48px, 6vw, 88px);
-  }
-
-  .art svg {
-    width: 100%;
     height: 100%;
-    overflow: visible;
-    fill: none;
-    stroke: var(--ink);
-    stroke-width: 1.2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    padding: 22px 28px 8px 0;
   }
 
-  .art circle {
-    fill: var(--bg);
+  .n {
+    color: var(--signal);
+    font-size: 10px;
   }
 
-  .quantum .sphere {
-    fill: none;
-    stroke: var(--ink-2);
-  }
-
-  .quantum .equator {
-    stroke: var(--ink-3);
-  }
-
-  .quantum .equator.back,
-  .quantum .axis {
-    stroke: var(--ink-4);
-    stroke-dasharray: 2 3;
-  }
-
-  .quantum .state {
-    stroke: var(--ink);
-  }
-
-  .quantum .tip {
-    fill: var(--signal);
-    stroke: none;
-  }
-
-  .quantum .origin {
-    fill: var(--ink);
-    stroke: none;
-  }
-
-  .quantum .orbit-still {
-    display: none;
-  }
-
-  .systems .ring {
-    fill: none;
-    stroke: var(--ink-2);
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: orbit 6s var(--ease-in-out) infinite;
-  }
-
-  .systems .r2 {
-    animation-delay: -2s;
-  }
-
-  .systems .r3 {
-    animation-delay: -4s;
-  }
-
-  .systems .core {
-    fill: var(--signal);
-    stroke: none;
-  }
-
-  @keyframes orbit {
-    0%,
-    100% {
-      transform: scale(1);
-      stroke: var(--ink-3);
-    }
-    50% {
-      transform: scale(1.08);
-      stroke: var(--ink);
-    }
-  }
-
-  h3 {
+  .name {
+    margin-top: 28px;
     font-weight: 500;
-    font-size: clamp(24px, 2.2vw, 32px);
+    font-size: clamp(20px, 1.8vw, 26px);
     letter-spacing: -0.03em;
+    transition: color 0.3s var(--ease);
   }
 
-  p {
-    margin-top: 10px;
+  .count {
+    margin-top: 8px;
     color: var(--ink-3);
     font-size: 15px;
-    max-width: 28ch;
-    text-wrap: pretty;
+  }
+
+  .vols a:hover .name {
+    color: var(--signal);
   }
 
   /* Matches Stage's PHONE breakpoint (src/scripts/stage.ts). */
   @media (max-width: 900px) {
-    .list {
+    .vols {
       grid-template-columns: 1fr;
     }
 
-    li,
-    li:first-child {
-      padding: 28px 0;
-      border-right: 0;
+    .vols li {
       border-bottom: 1px solid var(--line);
     }
 
-    .art {
-      margin-bottom: 32px;
+    .vols a {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 16px;
+      min-height: 64px;
+      padding: 20px 0;
+    }
+
+    .name {
+      margin-top: 0;
+      flex: 1;
+    }
+
+    .count {
+      margin-top: 0;
+      white-space: nowrap;
     }
   }
 
-  :global(.motion-paused) .art * {
-    animation: none !important;
-  }
-
-  :global(.motion-paused) .quantum .orbit-live {
-    display: none;
-  }
-
-  :global(.motion-paused) .quantum .orbit-still {
-    display: inline;
+  :global(.motion-paused) .head a,
+  :global(.motion-paused) .arrow,
+  :global(.motion-paused) .name {
+    transition: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .art * {
-      animation: none !important;
-    }
-
-    .quantum .orbit-live {
-      display: none;
-    }
-
-    .quantum .orbit-still {
-      display: inline;
+    .head a,
+    .arrow,
+    .name {
+      transition: none;
     }
   }
 </style>

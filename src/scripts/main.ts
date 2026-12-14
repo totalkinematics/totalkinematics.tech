@@ -1,6 +1,7 @@
 import Lenis from 'lenis';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { setupNavMenu } from './nav';
 import { HOLD, runRate } from './pace';
 import type { Stage } from './stage';
 
@@ -70,38 +71,7 @@ function syncLenis() {
 }
 syncLenis();
 
-const navHeader = $('[data-nav]');
-const navToggle = $<HTMLButtonElement>('[data-nav-toggle]');
-const closeNavMenu = () => {
-  if (!navHeader || !navToggle) return;
-  navHeader.classList.remove('nav-open');
-  navToggle.setAttribute('aria-expanded', 'false');
-};
-if (navHeader && navToggle) {
-  navToggle.addEventListener('click', () => {
-    const open = navHeader.classList.toggle('nav-open');
-    navToggle.setAttribute('aria-expanded', String(open));
-  });
-  document.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key === 'Escape' && navHeader.classList.contains('nav-open')) {
-        closeNavMenu();
-        navToggle.focus();
-      }
-    },
-    { signal: pageAbort.signal },
-  );
-  document.addEventListener(
-    'click',
-    (e) => {
-      if (navHeader.classList.contains('nav-open') && e.target instanceof Node && !navHeader.contains(e.target)) {
-        closeNavMenu();
-      }
-    },
-    { signal: pageAbort.signal },
-  );
-}
+const closeNavMenu = setupNavMenu(pageAbort.signal);
 
 for (const a of $$<HTMLAnchorElement>('a[href^="#"]')) {
   a.addEventListener('click', (e) => {
