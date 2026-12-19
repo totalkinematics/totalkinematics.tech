@@ -6,7 +6,10 @@ const year = 2026;
 
 <footer class="foot solid">
   <div class="wrap row mono">
-    <Lockup class="lockup" stroke={22} />
+    <div class="brand">
+      <Lockup class="lockup" stroke={22} />
+      <a class="endorse" href="https://cloverobots.com" aria-label="a Clove company">a <svg class="clove" viewBox="0 0 541.56 188" aria-hidden="true"><path fill-rule="evenodd" fill="currentColor" d="M140.56 140.42A66 66 0 1 1 140.56 55.58L125.24 68.43A46 46 0 1 0 125.24 127.57ZM154.56 24h20v138h-20ZM309.56 62h21.85L357.56 121.43L383.71 62h21.85L361.56 162h-8ZM506.54 144.01A52 52 0 1 1 516.77 121L434.85 121A32 32 0 0 0 490.78 131.7ZM434.85 103A32 32 0 0 1 496.27 103ZM298.79 98.54A52 52 0 1 1 273.77 66.52L264.07 84.01A32 32 0 1 0 279.47 103.72Z" /><rect x="271.66" y="76.14" width="20" height="20" fill="currentColor" /></svg> company</a>
+    </div>
     <span class="by">built by <a href="https://tarushv.com" rel="author">tarushv</a></span>
     <span class="yr tnum">© {year}</span>
   </div>
@@ -30,12 +33,39 @@ const year = 2026;
     color: var(--ink-3);
   }
 
+  .brand {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin-right: auto;
+  }
+
   .row :global(.lockup) {
     height: 20px;
     width: auto;
     color: var(--ink);
-    margin-right: auto;
     flex-shrink: 0;
+  }
+
+  /* The Clove endorsement: the wordmark stands in for the typed word. */
+  .endorse {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    color: var(--ink-3);
+    white-space: nowrap;
+    transition: color 0.3s;
+  }
+
+  .endorse .clove {
+    height: 1.6em;
+    width: auto;
+    color: var(--ink);
+  }
+
+  .endorse:hover {
+    color: var(--ink);
   }
 
   .yr {
@@ -59,12 +89,14 @@ const year = 2026;
     }
   }
 
-  :global(.motion-paused) .by a {
+  :global(.motion-paused) .by a,
+  :global(.motion-paused) .endorse {
     transition: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .by a {
+    .by a,
+    .endorse {
       transition: none;
     }
   }
